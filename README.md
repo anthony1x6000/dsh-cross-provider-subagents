@@ -28,7 +28,7 @@ the route.
 
 ## What this plugin does
 
-The bundle patch replaces the `include:subagent-model-selection-settings`
+The bundle patch replaces the `subagent-model-selection-settings`
 row's config wholesale (loader patches never deep-merge a `config`) with
 model selection enabled and every model on the shipped opencode-go route
 allowed:
@@ -88,7 +88,7 @@ provider `opencode-go` lists all five models, and e.g.
   sessions by enabling selection with the full list.)
 - **A profile-layer entry for the same row wins.** If your profile patch
   already sets `config.allowedModels` on
-  `include:subagent-model-selection-settings` (for example via
+  `subagent-model-selection-settings` (for example via
   **Settings → Subagent**), that later layer replaces this bundle's config
   wholesale. Extend that list to the models above — or delete the entry and
   let this bundle supply it. This bundle intentionally does not reach into

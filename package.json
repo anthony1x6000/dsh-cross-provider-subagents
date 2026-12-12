@@ -1,6 +1,6 @@
 {
   "name": "dsh-opencode-go-subagents",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "DeepSeek Harness (DSH) bundle: allows subagents to launch on every model the opencode-go route serves (muse-ember-1.1-free, deepseek-v4.1-flash, glm-5.3, hy4-flash, muse-spark-1.3-contributor) instead of only the one route a restrictive subagent allowlist names, and warns at boot when an allowed model is not actually served.",
   "keywords": [
     "dsh",
