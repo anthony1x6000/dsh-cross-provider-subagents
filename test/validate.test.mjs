@@ -15,17 +15,22 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { DEFAULT_MODELS, missingModels, normalizeConfig } from '../lib/validate.js'
+import { CROSS_MODELS, CROSS_PROVIDER, DEFAULT_MODELS, missingModels, normalizeConfig } from '../lib/validate.js'
 
 const root = join(import.meta.dirname, '..')
 const patch = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
 
-/** Allowed model ids the bundle patch grants, in patch order. */
-function patchedAllowedModels() {
+/** Allowed `provider/model` routes the bundle patch grants, in patch order. */
+function patchedAllowedRoutes() {
   const start = patch.indexOf('allowedModels:')
   assert.notEqual(start, -1, 'patch must set allowedModels')
   const section = patch.slice(start)
-  return [...section.matchAll(/model:\s*(\S+)/g)].map((match) => match[1])
+  return [...section.matchAll(/provider:\s*(\S+)\s*\n\s*model:\s*(\S+)/g)].map((match) => `${match[1]}/${match[2]}`)
+}
+
+/** Allowed model ids the bundle patch grants, in patch order. */
+function patchedAllowedModels() {
+  return patchedAllowedRoutes().map((route) => route.slice(route.indexOf('/') + 1))
 }
 
 test('the patch allows every model on the shipped opencode-go route', () => {
@@ -37,7 +42,26 @@ test('the patch allows every model on the shipped opencode-go route', () => {
     'glm-5.3',
     'hy4-flash',
     'muse-spark-1.3-contributor',
+    'sonnet',
+    'opus',
+    'haiku',
+    'fable',
   ])
+})
+
+test('opencode-go sessions may launch claude-code children (and vice versa)', () => {
+  // Repro (session-ab9cce6c): an Ember parent was told to offload hard work
+  // to Sonnet, but claude-code/sonnet was not in the recorded policy, so every
+  // launch failed with `is not allowed for this Session`. The Claude aliases
+  // are the ids the claude-driver catalog serves, so they belong in the patch.
+  assert.deepEqual(patchedAllowedRoutes().slice(5), [
+    'claude-code/sonnet',
+    'claude-code/opus',
+    'claude-code/haiku',
+    'claude-code/fable',
+  ])
+  assert.equal(CROSS_PROVIDER, 'claude-code')
+  assert.deepEqual([...CROSS_MODELS], ['sonnet', 'opus', 'haiku', 'fable'])
 })
 
 test('the patch targets the subagent model-selection settings row, enabled', () => {
@@ -47,13 +71,24 @@ test('the patch targets the subagent model-selection settings row, enabled', () 
 })
 
 test('the host defaults stay in sync with the patch allowlist', () => {
-  assert.deepEqual([...DEFAULT_MODELS], patchedAllowedModels())
+  assert.deepEqual([...DEFAULT_MODELS], patchedAllowedModels().slice(0, DEFAULT_MODELS.length))
+  assert.deepEqual([...CROSS_MODELS], patchedAllowedModels().slice(DEFAULT_MODELS.length))
 })
 
 test('normalizeConfig defaults to opencode-go and the shipped models', () => {
   const config = normalizeConfig()
   assert.equal(config.provider, 'opencode-go')
   assert.deepEqual([...config.models], [...DEFAULT_MODELS])
+  assert.equal(config.crossProvider, 'claude-code')
+  assert.deepEqual([...config.crossModels], [...CROSS_MODELS])
+})
+
+test('normalizeConfig keeps the old provider/models shape working', () => {
+  // Backwards compat: a profile row written before the cross-provider fields
+  // existed must still normalize, with the cross defaults filled in.
+  const config = normalizeConfig({ provider: 'opencode', models: ['glm-5.3'] })
+  assert.equal(config.crossProvider, 'claude-code')
+  assert.deepEqual([...config.crossModels], [...CROSS_MODELS])
 })
 
 test('normalizeConfig ignores unusable values instead of failing the boot check', () => {

@@ -40,9 +40,22 @@ allowed:
 | `opencode-go` | `glm-5.3` |
 | `opencode-go` | `hy4-flash` |
 | `opencode-go` | `muse-spark-1.3-contributor` |
+| `claude-code` | `sonnet` |
+| `claude-code` | `opus` |
+| `claude-code` | `haiku` |
+| `claude-code` | `fable` |
+
+The `claude-code` rows are the cross direction: an opencode-go parent (Ember,
+DeepSeek, …) can launch Claude children — e.g. `subagent` with
+`provider: "claude-code"`, `model: "sonnet"` — instead of failing with
+`is not allowed for this Session`. They need the
+[dsh-claude-driver](https://github.com/anthony1x6000/dsh-claude-driver) route
+registered; the host row boot-checks that too and warns when it is missing.
+The mirror direction (Claude parent → every opencode-go model) is seeded by
+dsh-claude-driver's own policy backfill.
 
 A new session then records that full list: `list_subagent_models` shows all
-five, and launches on any of them pass the policy check and go to the route's
+of them, and launches on any of them pass the policy check and go to the route's
 normal preflight.
 
 The bundle also inserts one small host row, `opencode-go-subagents`, which at
@@ -107,10 +120,13 @@ provider `opencode-go` lists all five models, and e.g.
 ## Configure
 
 The host row checks `provider` (default `opencode-go`) against `models`
-(default the five ids above). Both live in the row's `config` in your
-profile patch targeted at `opencode-go-subagents`; unusable values fall
-back to the defaults. The allowlist itself is the settings row's config, as
-above — keep the two lists in sync if you change either.
+(default the five ids above), and the cross direction `crossProvider`
+(default `claude-code`) against `crossModels` (default the four aliases).
+All live in the row's `config` in your profile patch targeted at
+`opencode-go-subagents`; unusable or absent values fall back to the defaults,
+so a pre-cross `{provider, models}` row keeps working. The allowlist itself
+is the settings row's config, as above — keep the lists in sync if you
+change either.
 
 ## Uninstall
 
