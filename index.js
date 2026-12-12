@@ -28,19 +28,57 @@ export const name = 'opencode-go-subagents'
 export const inject = ['llm']
 
 /**
+ * Boot-check the cross direction (opencode-go -> claude-code): the patch
+ * allows claude-code aliases as children, which only launches when the
+ * claude-driver route is registered and serves them. Best-effort: its own
+ * failure is one warning, never a reason to skip the primary check.
+ */
+async function checkCrossProvider(logger, llm, crossProvider, crossModels) {
+  try {
+    const registered = llm.listProviders().some((candidate) => candidate.id === crossProvider)
+    if (!registered) {
+      logger?.warn?.(
+        `opencode-go-subagents: cross provider "${crossProvider}" is not registered;`
+        + ` ${crossProvider}/${crossModels.join(`, ${crossProvider}/`)} children cannot launch.`
+        + ` Install dsh-claude-driver to enable opencode-go -> Claude subagents.`,
+      )
+      return
+    }
+    const served = await llm.listModels(crossProvider)
+    const missing = missingModels(served.map((model) => model.id), crossModels)
+    for (const model of missing) {
+      logger?.warn?.(
+        `opencode-go-subagents: ${crossProvider}/${model} is allowed for subagents but the route does not serve it`
+        + `. Subagent launches on it will fail until then.`,
+      )
+    }
+    if (missing.length === 0) {
+      logger?.info?.(
+        `opencode-go-subagents: cross provider ${crossProvider} serves ${crossModels.length} of ${crossModels.length}`
+        + ` allowed subagent model(s) (${crossModels.map((model) => `${crossProvider}/${model}`).join(', ')})`,
+      )
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logger?.warn?.(`opencode-go-subagents: cross-provider check failed: ${message}`)
+  }
+}
+
+/**
  * Check the configured provider's served models against the allowed list.
  * @param ctx - Host plugin context.
  * @param config - this row's config: `provider` and `models`.
  */
 export async function apply(ctx, config = {}) {
   const logger = ctx.logger
-  const { provider, models } = normalizeConfig(config)
+  const { provider, models, crossProvider, crossModels } = normalizeConfig(config)
   try {
     const llm = ctx.get('llm')
     if (llm === undefined) {
       logger?.warn?.(`opencode-go-subagents: no llm service; cannot check ${provider} subagent models`)
       return
     }
+    await checkCrossProvider(logger, llm, crossProvider, crossModels)
     const registered = llm.listProviders().some((candidate) => candidate.id === provider)
     if (!registered) {
       logger?.warn?.(

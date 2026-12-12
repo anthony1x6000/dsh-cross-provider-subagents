@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- Cross-model subagents both ways: the patch now also allows the
+  `claude-code` aliases (`sonnet`, `opus`, `haiku`, `fable`) as children, so
+  an opencode-go parent (e.g. Ember) can launch Sonnet instead of failing
+  with `is not allowed for this Session` (session-ab9cce6c). The host row
+  boot-checks the cross provider too (`crossProvider`/`crossModels` config,
+  defaulted when absent — old `{provider, models}` rows keep working) and
+  warns when it is not registered or does not serve an allowed alias.
+  New sessions only: a Session keeps the first policy it recorded.
+
 ## 1.0.1
 
 - Fix patch row id: `subagent-model-selection-settings` (the `include:`-prefixed id matched no row in current DSH, so the allowlist never applied).

@@ -13,7 +13,10 @@
 #
 # This patch replaces that row's config wholesale (loader patches never
 # deep-merge) with the full set of models the shipped opencode-go route
-# serves. A profile-layer entry for the same row wins over this bundle, so
+# serves, plus the claude-code aliases: an opencode-go parent must also be
+# able to launch Claude children (and the first policy a Session records is
+# the only one that ever applies, so both directions belong in it from the
+# start). A profile-layer entry for the same row wins over this bundle, so
 # if your profile already sets `allowedModels` on this row, extend that
 # list instead (Settings -> Subagent, or your profile patch) — this bundle
 # cannot widen it for you. Sessions already started keep the policy they
@@ -42,6 +45,16 @@
         model: hy4-flash
       - provider: opencode-go
         model: muse-spark-1.3-contributor
+      # Cross direction: Claude children for opencode-go parents. Aliases are
+      # the ids the dsh-claude-driver catalog always serves.
+      - provider: claude-code
+        model: sonnet
+      - provider: claude-code
+        model: opus
+      - provider: claude-code
+        model: haiku
+      - provider: claude-code
+        model: fable
 
 - insert:
     - id: opencode-go-subagents
@@ -54,3 +67,9 @@
           - glm-5.3
           - hy4-flash
           - muse-spark-1.3-contributor
+        crossProvider: claude-code
+        crossModels:
+          - sonnet
+          - opus
+          - haiku
+          - fable
