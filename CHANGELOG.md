@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Fix patch row id: `subagent-model-selection-settings` (the `include:`-prefixed id matched no row in current DSH, so the allowlist never applied).
+
 ## 1.0.0
 
 - Initial release. Bundle patch enables subagent model selection on all five

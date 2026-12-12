@@ -4,7 +4,7 @@
 #   dsh plugin --profile web add "github:anthony1x6000/dsh-opencode-go-subagents#main"
 #
 # Why: subagent model selection is governed by a per-session allowlist
-# recorded from the `include:subagent-model-selection-settings` row when a
+# recorded from the `subagent-model-selection-settings` row when a
 # session starts. A restrictive list (say, only opencode-go/deepseek-v4.1-flash)
 # hides every other model the opencode-go route serves from
 # `list_subagent_models`, and explicit launches fail with
@@ -27,7 +27,7 @@
 # The host row below logs a warning naming this whenever an allowed model
 # is not actually served.
 
-- id: include:subagent-model-selection-settings
+- id: subagent-model-selection-settings
   name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
   config:
     enabled: true

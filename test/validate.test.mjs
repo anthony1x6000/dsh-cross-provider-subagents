@@ -41,7 +41,8 @@ test('the patch allows every model on the shipped opencode-go route', () => {
 })
 
 test('the patch targets the subagent model-selection settings row, enabled', () => {
-  assert.match(patch, /id: include:subagent-model-selection-settings/)
+  assert.match(patch, /^- id: subagent-model-selection-settings$/m)
+  assert.doesNotMatch(patch, /^ *- id: include:/m)
   assert.match(patch, /enabled: true/)
 })
 
