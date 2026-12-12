@@ -1,0 +1,56 @@
+# OpenCode Go subagent models bundle.
+#
+# Install:
+#   dsh plugin --profile web add "github:anthony1x6000/dsh-opencode-go-subagents#main"
+#
+# Why: subagent model selection is governed by a per-session allowlist
+# recorded from the `include:subagent-model-selection-settings` row when a
+# session starts. A restrictive list (say, only opencode-go/deepseek-v4.1-flash)
+# hides every other model the opencode-go route serves from
+# `list_subagent_models`, and explicit launches fail with
+#   child LLM route "opencode-go/glm-5.3" is not allowed for this Session
+# even though the route serves glm-5.3 fine as a main model.
+#
+# This patch replaces that row's config wholesale (loader patches never
+# deep-merge) with the full set of models the shipped opencode-go route
+# serves. A profile-layer entry for the same row wins over this bundle, so
+# if your profile already sets `allowedModels` on this row, extend that
+# list instead (Settings -> Subagent, or your profile patch) — this bundle
+# cannot widen it for you. Sessions already started keep the policy they
+# recorded; the fix applies to new sessions.
+#
+# One id needs help from a sibling bundle: `muse-ember-1.1-free` (display
+# name "emberfree" — that shorthand is not a model id) is not in the
+# installed pi-ai catalog, so llm-pi-ai cannot serve it until
+# dsh-llm-custom-models describes it:
+#   dsh plugin --profile web add "github:anthony1x6000/dsh-llm-custom-models#main"
+# The host row below logs a warning naming this whenever an allowed model
+# is not actually served.
+
+- id: include:subagent-model-selection-settings
+  name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
+  config:
+    enabled: true
+    allowedModels:
+      - provider: opencode-go
+        model: muse-ember-1.1-free
+      - provider: opencode-go
+        model: deepseek-v4.1-flash
+      - provider: opencode-go
+        model: glm-5.3
+      - provider: opencode-go
+        model: hy4-flash
+      - provider: opencode-go
+        model: muse-spark-1.3-contributor
+
+- insert:
+    - id: opencode-go-subagents
+      name: 'dsh-opencode-go-subagents'
+      config:
+        provider: opencode-go
+        models:
+          - muse-ember-1.1-free
+          - deepseek-v4.1-flash
+          - glm-5.3
+          - hy4-flash
+          - muse-spark-1.3-contributor
