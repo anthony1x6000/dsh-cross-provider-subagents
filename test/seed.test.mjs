@@ -18,7 +18,7 @@ const PROVIDERS = {
 function fakeLlm(providers = PROVIDERS) {
   return {
     listProviders: () => Object.keys(providers).map((id) => ({ id })),
-    listModels: async (id) => providers[id].map((model) => ({ id })),
+    listModels: async (id) => providers[id].map((model) => ({ id: model })),
   }
 }
 

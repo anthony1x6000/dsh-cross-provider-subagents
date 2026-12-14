@@ -70,8 +70,11 @@ const DEFAULT_LINES_PER_FRAME = 128
 /** Checksummed frames, matching the writer's own options. */
 const COMPRESS_OPTIONS = { params: { [zlibConstants.ZSTD_c_checksumFlag]: 1 } }
 
-/** One frame's byte range plus the block sizes needed to walk the next one. */
-const FRAME_HEADER_SIZES = [0, 1, 2, 4]
+/** Frame-Content-Size field width by its 2-bit flag; flag 0 is single-segment only. */
+const CONTENT_SIZE_BYTES = [0, 2, 4, 8]
+
+/** Dictionary-ID field width by its 2-bit flag. */
+const DICTIONARY_BYTES = [0, 1, 2, 4]
 
 /**
  * Read one byte.
@@ -101,8 +104,8 @@ export function scanFrames(buffer) {
     const singleSegment = (descriptor >> 5) & 1
     const hasChecksum = (descriptor >> 2) & 1
     const dictionaryFlag = descriptor & 3
-    const contentSizeBytes = FRAME_HEADER_SIZES[contentSizeFlag] || (singleSegment ? 1 : 0)
-    const dictionaryBytes = FRAME_HEADER_SIZES[dictionaryFlag]
+    const contentSizeBytes = contentSizeFlag === 0 ? (singleSegment ? 1 : 0) : CONTENT_SIZE_BYTES[contentSizeFlag]
+    const dictionaryBytes = DICTIONARY_BYTES[dictionaryFlag]
     let cursor = offset + 5 + (singleSegment ? 0 : 1) + dictionaryBytes + contentSizeBytes
     for (;;) {
       const blockHeader = byteAt(buffer, cursor) | (byteAt(buffer, cursor + 1) << 8) | (byteAt(buffer, cursor + 2) << 16)
