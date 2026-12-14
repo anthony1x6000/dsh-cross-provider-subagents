@@ -17,7 +17,8 @@
   follow in independently decodable ~128-line frames — and refuses a log whose
   sequence is not contiguous, that carries more than one policy event, or whose
   lock is held by a live writer. Backup plus atomic rename, original permission
-  bits kept.
+  bits kept. `--routes-from <log>` copies the policy of a Session created after
+  the fix — that policy is the live catalog — so no list is typed by hand.
 - Boot diagnostics moved with the mechanism: instead of comparing a written list
   against the catalog, activation logs the routes it will record and names any
   provider whose catalog could not be read. `provider`, `models`,

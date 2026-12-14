@@ -25,6 +25,7 @@ import {
   migrateArtifact,
   migrateLogFile,
   parseRouteArgument,
+  routesFromLog,
   scanFrames,
 } from '../scripts/migrate-session-policy.mjs'
 
@@ -252,6 +253,30 @@ test('parseRouteArgument reads provider/model pairs', () => {
   ])
   assert.throws(() => parseRouteArgument('opus'), /not a provider\/model pair/)
   assert.throws(() => parseRouteArgument('claude-code/'), /not a provider\/model pair/)
+})
+
+test('--routes-from copies the policy of a Session created on the fixed Harness', () => {
+  // That Session's policy IS the live catalog, so the migration needs no
+  // hand-written route list of its own.
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-migrate-from-'))
+  try {
+    const live = [
+      { provider: 'claude-code', model: 'opus' },
+      { provider: 'opencode-go', model: 'deepseek-v4.1-flash' },
+    ]
+    const sourceLog = join(dir, 'session-live.v4.jsonl.zstd')
+    writeFileSync(sourceLog, frame(plaintext(HEADER, eventLog({ policySeq: 2, policyRoutes: live }))))
+    assert.deepEqual(routesFromLog(sourceLog), live)
+
+    const staleDir = join(dir, 'stale')
+    mkdirSync(staleDir)
+    const staleLog = join(staleDir, 'session.v4.jsonl.zstd')
+    writeFileSync(staleLog, frame(plaintext(HEADER, eventLog({ count: 3 }))))
+    assert.throws(() => routesFromLog(staleLog), /records no subagent\/model-selection-policy routes to copy/)
+    assert.throws(() => routesFromLog(staleDir), /records no subagent\/model-selection-policy routes to copy/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('findSessionLogs walks a sessions root and ignores other files', () => {

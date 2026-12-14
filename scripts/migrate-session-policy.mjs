@@ -29,9 +29,11 @@
  *     --routes opencode-go/deepseek-v4.1-flash,claude-code/opus \
  *     --write
  *
- * `--routes` (or `--routes-file`, a JSON array of `{ provider, model }`) is
- * required: this script is offline, so it cannot ask the LLM runtime which
- * routes exist. `--dry-run` is the default; only `--write` touches the log.
+ * `--routes` (or `--routes-file`, a JSON array of `{ provider, model }`, or
+ * `--routes-from`, another log's recorded policy) is required: this script is
+ * offline, so it cannot ask the LLM runtime which routes exist. The handiest
+ * source is a Session created after the plugin was installed: its policy IS the
+ * live catalog. `--dry-run` is the default; only `--write` touches the log.
  *
  * @module dsh-opencode-go-subagents/scripts/migrate-session-policy
  */
@@ -314,8 +316,8 @@ export function migrateArtifact(buffer, { routes, linesPerFrame = DEFAULT_LINES_
 export function assertRoundTrip(written, expectedText, originalText) {
   const reread = decodeArtifact(written)
   if (reread.text !== expectedText) throw new Error('rewritten artifact does not decode back to the intended text')
-  const before = originalText.split('\n')
-  const after = expectedText.split('\n')
+  const before = originalText.split('\n').slice(0, -1)
+  const after = expectedText.split('\n').slice(0, -1)
   if (before[0] !== after[0]) throw new Error('rewritten artifact changed the header line')
   const changed = []
   for (let index = 1; index < before.length; index += 1) {
@@ -329,7 +331,7 @@ export function assertRoundTrip(written, expectedText, originalText) {
     const event = parseEvent(before[index], index)
     if (event.type !== POLICY_EVENT) throw new Error(`rewritten artifact changed a non-policy line at index ${index}`)
   }
-  if (added === 1 && parseEvent(after.at(-2), 'appended').type !== POLICY_EVENT) {
+  if (added === 1 && parseEvent(after.at(-1), 'appended').type !== POLICY_EVENT) {
     throw new Error('rewritten artifact appended something other than the policy event')
   }
 }
@@ -451,7 +453,9 @@ export function parseRouteArgument(value) {
 /** Minimal `--flag value` parser for this command. */
 function parseArguments(argv) {
   const options = { write: false, force: false, json: false, linesPerFrame: DEFAULT_LINES_PER_FRAME }
-  const valueFlags = new Set(['--session', '--root', '--routes', '--routes-file', '--backup-dir', '--lines-per-frame'])
+  const valueFlags = new Set([
+    '--session', '--root', '--routes', '--routes-file', '--routes-from', '--backup-dir', '--lines-per-frame',
+  ])
   const booleanFlags = new Set(['--write', '--dry-run', '--force', '--json', '--help', '-h'])
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]
@@ -471,6 +475,7 @@ function parseArguments(argv) {
     if (argument === '--root') options.root = value
     if (argument === '--routes') options.routes = value
     if (argument === '--routes-file') options.routesFile = value
+    if (argument === '--routes-from') options.routesFrom = value
     if (argument === '--backup-dir') options.backupDir = value
     if (argument === '--lines-per-frame') {
       options.linesPerFrame = Number(value)
@@ -482,11 +487,30 @@ function parseArguments(argv) {
   return options
 }
 
-/** Route list from `--routes` or `--routes-file`. */
-function resolveRoutes(options) {
-  if (options.routes !== undefined && options.routesFile !== undefined) {
-    throw new Error('pass either --routes or --routes-file, not both')
+/**
+ * Read the routes another log already recorded.
+ * @param path - log file, or a session directory holding one.
+ * @returns the recorded `{ provider, model }` list.
+ */
+export function routesFromLog(path) {
+  const [file] = resolveSessionTargets(path)
+  const { text } = decodeArtifact(readFileSync(file))
+  for (const line of text.split('\n')) {
+    if (!line.includes(`"${POLICY_EVENT}"`)) continue
+    const event = parseEvent(line, 'policy')
+    if (event.type !== POLICY_EVENT) continue
+    const routes = normalizeRoutes(event.data?.allowedModels)
+    if (routes.length > 0) return routes
   }
+  throw new Error(`${file} records no ${POLICY_EVENT} routes to copy; start a Session on the fixed`
+    + ' Harness first, or pass --routes/--routes-file')
+}
+
+/** Route list from `--routes`, `--routes-file`, or `--routes-from`. */
+function resolveRoutes(options) {
+  const given = [options.routes, options.routesFile, options.routesFrom].filter((value) => value !== undefined)
+  if (given.length > 1) throw new Error('pass only one of --routes, --routes-file, --routes-from')
+  if (options.routesFrom !== undefined) return routesFromLog(options.routesFrom)
   if (options.routes !== undefined) return parseRouteArgument(options.routes)
   if (options.routesFile !== undefined) {
     const parsed = JSON.parse(readFileSync(resolve(options.routesFile), 'utf8'))
@@ -505,6 +529,8 @@ log, preserving the header frame, the event frames, and every other byte.
   --root <dir>           Sessions root; every log beneath it is visited.
   --routes <list>        Comma-separated provider/model pairs to record.
   --routes-file <file>   JSON array of { provider, model } instead.
+  --routes-from <log>    Copy the policy of another Session (one created on the
+                        fixed Harness: its policy is the live catalog).
   --write                Actually rewrite the log (default: dry run).
   --backup-dir <dir>     Where the pre-rewrite copy goes (default: beside it).
   --lines-per-frame <n>  Events per written frame (default: ${DEFAULT_LINES_PER_FRAME}).

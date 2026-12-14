@@ -74,11 +74,23 @@ node scripts/migrate-session-policy.mjs \
   --write
 ```
 
-Or point `--routes-file` at a JSON array of `{ "provider": "...", "model": "..." }`.
 The command is offline on purpose: it is a stored-log editor, not a Harness
-plugin, so it cannot ask the runtime which routes exist. Dry run is the default;
-only `--write` touches the file. `--root <sessions-dir>` visits every log
-beneath a root.
+plugin, so it cannot ask the runtime which routes exist. Two other route
+sources avoid typing a list:
+
+```sh
+# The policy of a Session created AFTER the plugin was installed IS the live
+# catalog, so copy it instead of enumerating models by hand:
+node scripts/migrate-session-policy.mjs --root ~/.dsh/sessions \
+  --routes-from ~/.dsh/sessions/<project>/session-<fresh-id> --write
+
+# Or name them yourself, from a JSON array of { "provider": "...", "model": "..." }
+node scripts/migrate-session-policy.mjs --session <log> --routes-file routes.json --write
+```
+
+Dry run is the default; only `--write` touches the file. `--root <sessions-dir>`
+visits every log beneath a root, and logs that already carry the same routes are
+reported `unchanged` without a write.
 
 ### What it refuses, and why that matters
 
