@@ -98,3 +98,26 @@ test('normalizeRoutes dedupes, caps, and drops unusable entries', () => {
   assert.equal(routeKey('p', 'm') === routeKey('p', 'm'), true)
   assert.equal(routeKey('p', 'm') === routeKey('p', 'n'), false)
 })
+
+test('a provider that never answers is reported and skipped, not awaited forever', async () => {
+  const hung = new Promise(() => {})
+  const llm = {
+    listProviders: () => [{ id: 'hung-route' }, { id: 'opencode-go' }],
+    listModels: (id) => (id === 'hung-route' ? hung : Promise.resolve([{ id: 'deepseek-v4.1-flash' }])),
+  }
+  const failures = []
+  const { routes, providers, failures: reported } = await collectRoutes(llm, {
+    timeoutMs: 25,
+    onFailure: (provider) => failures.push(provider),
+  })
+  assert.deepEqual(pairs(routes), ['opencode-go/deepseek-v4.1-flash'])
+  assert.deepEqual(providers, ['opencode-go'])
+  assert.deepEqual(reported.map((entry) => entry.provider), ['hung-route'])
+  assert.deepEqual(failures, ['hung-route'])
+  assert.match(reported[0].error.message, /did not answer within 25ms/)
+})
+
+test('a zero budget disables the per-provider timeout', async () => {
+  const { routes } = await collectRoutes(fakeLlm({ 'opencode-go': ['glm-5.3'] }), { timeoutMs: 0 })
+  assert.deepEqual(pairs(routes), ['opencode-go/glm-5.3'])
+})

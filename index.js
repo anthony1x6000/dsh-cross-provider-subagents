@@ -23,6 +23,7 @@
  * @module dsh-opencode-go-subagents
  */
 
+import { defaultCachePath, loadRouteCache, saveRouteCache } from './lib/cache.js'
 import { normalizeConfig } from './lib/config.js'
 import { installSessionPolicySeed } from './lib/seed.js'
 
@@ -78,6 +79,29 @@ export async function apply(ctx, config = {}) {
       + ' model-selection policy and can only delegate to their own route')
     return
   }
-  const seed = installSessionPolicySeed(ctx, { llm, logger, limit })
+  // Boot head start: the last successful catalog, so the first Session created
+  // after a restart is already seeded while the live refresh is still running.
+  const cachePath = defaultCachePath()
+  const cached = loadRouteCache(cachePath)
+  const seed = installSessionPolicySeed(ctx, {
+    llm,
+    logger,
+    limit,
+    initialRoutes: cached?.routes,
+    onRoutes: (routes) => {
+      saveRouteCache(cachePath, routes)
+    },
+  })
+  const boot = seed.routes()
+  if (boot !== undefined) {
+    // A plain console line: this is the one fact an operator needs when a new
+    // Session delegates to fewer routes than the harness serves.
+    console.log(`opencode-go-subagents: ${cached === undefined ? 'live' : 'cached'} route catalog, `
+      + `${boot.length} route(s)${cached?.collectedAt === undefined ? '' : ` from ${cached.collectedAt}`}`)
+  }
   await withinDeadline(seed.start(), BOOT_WAIT_MS)
+  const live = seed.routes()
+  if (live !== undefined) {
+    console.log(`opencode-go-subagents: live route catalog ready, ${live.length} route(s)`)
+  }
 }

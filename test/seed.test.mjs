@@ -186,3 +186,49 @@ test('start() resolves the catalog once and exposes the routes', async () => {
   assert.equal(calls, 1)
   assert.deepEqual(seed.routes(), [{ provider: 'p', model: 'm' }])
 })
+
+test('a Session created before the live catalog answers is seeded from the cached one', () => {
+  // The live collection is still running; only the persisted catalog is known.
+  const seed = installSessionPolicySeed(fakeCtx(), {
+    llm: fakeLlm(),
+    initialRoutes: [{ provider: 'claude-code', model: 'opus' }, { provider: 'opencode-go', model: 'glm-5.3' }],
+  })
+  const session = fakeSession()
+  const result = seed.seed(session)
+  assert.equal(result.seeded, true)
+  assert.equal(session.log.at(-1).type, POLICY_EVENT)
+  assert.deepEqual(session.log.at(-1).data.allowedModels, [
+    { provider: 'claude-code', model: 'opus' },
+    { provider: 'opencode-go', model: 'glm-5.3' },
+  ])
+  assert.equal(seed.live(), false)
+})
+
+test('the live catalog replaces the cached one for Sessions created later', async () => {
+  const saved = []
+  const seed = installSessionPolicySeed(fakeCtx(), {
+    llm: fakeLlm(),
+    initialRoutes: [{ provider: 'stale-route', model: 'stale-model' }],
+    onRoutes: (routes) => saved.push(routes),
+  })
+  assert.equal(seed.routes()[0].provider, 'stale-route')
+  await seed.start()
+  assert.equal(seed.live(), true)
+  assert.deepEqual(seed.routes().map((route) => `${route.provider}/${route.model}`), [
+    'claude-code/opus',
+    'claude-code/sonnet',
+    'opencode-go/deepseek-v4.1-flash',
+  ])
+  assert.equal(saved.length, 1)
+  const session = fakeSession()
+  assert.equal(seed.seed(session).seeded, true)
+  assert.deepEqual(session.log.at(-1).data.allowedModels, saved[0])
+})
+
+test('a malformed cache seeds nothing instead of an empty policy', () => {
+  const seed = installSessionPolicySeed(fakeCtx(), { llm: fakeLlm(), initialRoutes: [{ provider: '' }, null] })
+  assert.equal(seed.routes(), undefined)
+  const session = fakeSession()
+  assert.deepEqual(seed.seed(session), { seeded: false, reason: 'routes-pending' })
+  assert.equal(session.log.length, 0)
+})
