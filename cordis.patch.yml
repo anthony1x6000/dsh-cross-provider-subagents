@@ -1,75 +1,41 @@
-# OpenCode Go subagent models bundle.
+# Subagent routes bundle.
 #
 # Install:
 #   dsh plugin --profile web add "github:anthony1x6000/dsh-opencode-go-subagents#main"
 #
-# Why: subagent model selection is governed by a per-session allowlist
-# recorded from the `subagent-model-selection-settings` row when a
-# session starts. A restrictive list (say, only opencode-go/deepseek-v4.1-flash)
-# hides every other model the opencode-go route serves from
-# `list_subagent_models`, and explicit launches fail with
-#   child LLM route "opencode-go/glm-5.3" is not allowed for this Session
-# even though the route serves glm-5.3 fine as a main model.
+# Why: DSH gates explicit child model selection (`subagent`'s `provider`/`model`
+# fields, and `list_subagent_models`) on a durable per-Session
+# `subagent/model-selection-policy`. A Session records it once, while it is
+# created, and the projection keeps the FIRST event it sees — a later append can
+# never widen it. DSH's own setting row records a hand-written route list, so
+# every model a route starts serving stays unusable until the profile is edited
+# AND every Session created before the edit is rewritten.
 #
-# This patch replaces that row's config wholesale (loader patches never
-# deep-merge) with the full set of models the shipped opencode-go route
-# serves, plus the claude-code aliases: an opencode-go parent must also be
-# able to launch Claude children (and the first policy a Session records is
-# the only one that ever applies, so both directions belong in it from the
-# start). A profile-layer entry for the same row wins over this bundle, so
-# if your profile already sets `allowedModels` on this row, extend that
-# list instead (Settings -> Subagent, or your profile patch) — this bundle
-# cannot widen it for you. Sessions already started keep the policy they
-# recorded; the fix applies to new sessions.
+# This patch removes the list. The host row below reads the live LLM runtime at
+# boot (every registered provider, every model each one serves right now) and
+# records that whole catalog on each new Session, before DSH's own row could
+# append a static one. Both delegation directions work without naming a model
+# id, so an opencode-go parent can call Claude children and a Claude parent can
+# call opencode-go children, at any depth.
 #
-# One id needs help from a sibling bundle: `muse-ember-1.1-free` (display
-# name "emberfree" — that shorthand is not a model id) is not in the
-# installed pi-ai catalog, so llm-pi-ai cannot serve it until
-# dsh-llm-custom-models describes it:
-#   dsh plugin --profile web add "github:anthony1x6000/dsh-llm-custom-models#main"
-# The host row below logs a warning naming this whenever an allowed model
-# is not actually served.
+# The settings row is turned OFF rather than left empty: with a static list it
+# would append that list first and win; with `enabled: true` and no models it
+# would throw while creating a Session.
+#
+# A profile-layer entry for the same row wins over this bundle, so a profile
+# that still sets a static route list keeps DSH's own append (the live seed still
+# runs first and wins the Session, but the profile row is now pointless — delete
+# it). Sessions that already recorded a policy keep the policy they recorded;
+# `scripts/migrate-session-policy.mjs` rewrites those logs offline.
 
 - id: subagent-model-selection-settings
   name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
   config:
-    enabled: true
-    allowedModels:
-      - provider: opencode-go
-        model: muse-ember-1.1-free
-      - provider: opencode-go
-        model: deepseek-v4.1-flash
-      - provider: opencode-go
-        model: glm-5.3
-      - provider: opencode-go
-        model: hy4-flash
-      - provider: opencode-go
-        model: muse-spark-1.3-contributor
-      # Cross direction: Claude children for opencode-go parents. Aliases are
-      # the ids the dsh-claude-driver catalog always serves.
-      - provider: claude-code
-        model: sonnet
-      - provider: claude-code
-        model: opus
-      - provider: claude-code
-        model: haiku
-      - provider: claude-code
-        model: fable
+    enabled: false
 
 - insert:
     - id: opencode-go-subagents
       name: 'dsh-opencode-go-subagents'
       config:
-        provider: opencode-go
-        models:
-          - muse-ember-1.1-free
-          - deepseek-v4.1-flash
-          - glm-5.3
-          - hy4-flash
-          - muse-spark-1.3-contributor
-        crossProvider: claude-code
-        crossModels:
-          - sonnet
-          - opus
-          - haiku
-          - fable
+        enabled: true
+        limit: 256

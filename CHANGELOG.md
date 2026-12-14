@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.2.0
+
+- **No static model list.** The bundle patch no longer ships `allowedModels`;
+  it turns the `subagent-model-selection-settings` row off and the host row
+  records what the live LLM runtime actually serves (`llm.listProviders()` then
+  `llm.listModels()` per provider, deduped, capped) on each new Session. It runs
+  with `prepend` on `agent/created` and appends synchronously, so the live
+  catalog is the first policy in the log and wins the projection that ignores
+  every later one. Both delegation directions now work at any depth without
+  naming a provider or model id; a route that appears later is picked up with no
+  edit to this bundle.
+- **Offline migration.** `scripts/migrate-session-policy.mjs` rewrites the
+  policy of an existing session log in place. It preserves the physical framing
+  DSH enforces — frame 0 decompresses to exactly one header line, the events
+  follow in independently decodable ~128-line frames — and refuses a log whose
+  sequence is not contiguous, that carries more than one policy event, or whose
+  lock is held by a live writer. Backup plus atomic rename, original permission
+  bits kept.
+- Boot diagnostics moved with the mechanism: instead of comparing a written list
+  against the catalog, activation logs the routes it will record and names any
+  provider whose catalog could not be read. `provider`, `models`,
+  `crossProvider` and `crossModels` are gone from the row config.
+- Tests: dynamic collection (including a provider this repo has never heard of),
+  first-append ordering, subagent inheritance, refusal paths, and framing
+  round-trips that fail on a single-frame log.
+
 ## 1.1.0
 
 - Cross-model subagents both ways: the patch now also allows the

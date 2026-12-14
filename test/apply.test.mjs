@@ -1,82 +1,89 @@
 /**
- * Boot-check behavior: the plugin reports which allowed models the live
- * opencode-go route actually serves, and never throws into activation.
+ * Activation: the row wires the seed to the live LLM runtime and never throws
+ * into the Harness, whatever the catalog does.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { apply } from '../index.js'
 
-/** Fake host context: captures log lines, serves a fake `llm` service. */
+/** Fake host context: records log lines and event listeners, serves `llm`. */
 function fakeCtx(llm) {
   const lines = []
+  const listeners = []
   const record = (level) => (message) => lines.push({ level, message })
   return {
     lines,
+    listeners,
     get: (service) => (service === 'llm' ? llm : undefined),
+    on: (name, listener, options) => {
+      listeners.push({ name, listener, options })
+      return () => {}
+    },
     logger: { info: record('info'), warn: record('warn'), error: record('error'), debug: record('debug') },
   }
 }
 
-const provider = (id) => ({ id, name: id })
-const models = (...ids) => ids.map((id) => ({ id, name: id }))
+const text = (ctx) => ctx.lines.map((line) => `${line.level} ${line.message}`).join('\n')
 
-test('apply reports allowed models the route does not serve, with the catalog hint', async () => {
-  // Route serves only deepseek: emberfree is allowed by policy but the
-  // installed catalog does not describe muse-ember-1.1-free, so llm-pi-ai
-  // cannot serve it. The warning must name the fix.
+const liveLlm = {
+  listProviders: () => [{ id: 'opencode-go' }, { id: 'claude-code' }],
+  listModels: async (id) => (id === 'claude-code'
+    ? [{ id: 'sonnet' }, { id: 'opus' }]
+    : [{ id: 'deepseek-v4.1-flash' }, { id: 'glm-5.3' }]),
+}
+
+test('apply seeds new Sessions from the live catalog', async () => {
+  const ctx = fakeCtx(liveLlm)
+  await apply(ctx, {})
+  const [registration] = ctx.listeners
+  assert.equal(registration.name, 'agent/created')
+  assert.deepEqual(registration.options, { prepend: true })
+  assert.match(text(ctx), /4 route\(s\) from 2 provider\(s\)/)
+})
+
+test('apply records the routes on a Session DSH is creating', async () => {
+  const ctx = fakeCtx(liveLlm)
+  await apply(ctx, {})
+  const log = []
+  const session = {
+    header: {},
+    firstLiveSeq: 0,
+    eventAt: () => undefined,
+    append: (type, data) => log.push({ type, data }),
+  }
+  ctx.listeners[0].listener({ agent: { session } })
+  assert.equal(log.length, 1)
+  assert.equal(log[0].type, 'subagent/model-selection-policy')
+  assert.deepEqual(log[0].data.allowedModels.map((route) => `${route.provider}/${route.model}`), [
+    'claude-code/opus',
+    'claude-code/sonnet',
+    'opencode-go/deepseek-v4.1-flash',
+    'opencode-go/glm-5.3',
+  ])
+})
+
+test('apply stays inert when disabled', async () => {
+  const ctx = fakeCtx(liveLlm)
+  await apply(ctx, { enabled: false })
+  assert.equal(ctx.listeners.length, 0)
+  assert.equal(ctx.lines.length, 0)
+})
+
+test('apply warns instead of throwing when there is no llm service', async () => {
+  const ctx = fakeCtx(undefined)
+  await apply(ctx, {})
+  assert.match(text(ctx), /no llm service/)
+})
+
+test('apply survives a runtime whose catalog cannot be read', async () => {
   const ctx = fakeCtx({
-    listProviders: () => [provider('opencode-go')],
-    listModels: async () => models('deepseek-v4.1-flash'),
+    listProviders: () => [{ id: 'broken' }],
+    listModels: async () => {
+      throw new Error('catalog offline')
+    },
   })
   await apply(ctx, {})
-  const warnings = ctx.lines.filter((line) => line.level === 'warn').map((line) => line.message).join('\n')
-  assert.match(warnings, /muse-ember-1\.1-free/)
-  assert.match(warnings, /dsh-llm-custom-models/)
-  assert.match(warnings, /glm-5\.3/)
-})
-
-test('apply confirms when every allowed model is served', async () => {
-  const ctx = fakeCtx({
-    listProviders: () => [provider('opencode-go'), provider('claude-code')],
-    listModels: async (id) => (id === 'claude-code'
-      ? models('sonnet', 'opus', 'haiku', 'fable')
-      : models('muse-ember-1.1-free', 'deepseek-v4.1-flash', 'glm-5.3', 'hy4-flash', 'muse-spark-1.3-contributor')),
-  })
-  await apply(ctx, {})
-  assert.equal(ctx.lines.some((line) => line.level === 'warn'), false)
-  assert.match(ctx.lines.map((line) => line.message).join('\n'), /5 of 5/)
-  assert.match(ctx.lines.map((line) => line.message).join('\n'), /claude-code/)
-})
-
-test('apply warns when the cross provider is missing or does not serve sonnet', async () => {
-  // opencode-go -> claude-code launches need the claude-driver route; without
-  // it the boot check must say so instead of letting launches fail mid-session.
-  const missing = fakeCtx({
-    listProviders: () => [provider('opencode-go')],
-    listModels: async () => models('muse-ember-1.1-free', 'deepseek-v4.1-flash', 'glm-5.3', 'hy4-flash', 'muse-spark-1.3-contributor'),
-  })
-  await apply(missing, {})
-  assert.match(missing.lines.map((line) => line.message).join('\n'), /claude-code.*not registered|not registered.*claude-code/)
-
-  const unserved = fakeCtx({
-    listProviders: () => [provider('opencode-go'), provider('claude-code')],
-    listModels: async (id) => (id === 'claude-code' ? models('opus') : models('muse-ember-1.1-free')),
-  })
-  await apply(unserved, {})
-  const warnings = unserved.lines.filter((line) => line.level === 'warn').map((line) => line.message).join('\n')
-  assert.match(warnings, /claude-code\/sonnet/)
-})
-
-test('apply never throws: missing provider and failing llm both degrade to log lines', async () => {
-  const noProvider = fakeCtx({ listProviders: () => [], listModels: async () => [] })
-  await apply(noProvider, {})
-  assert.match(noProvider.lines.map((line) => line.message).join('\n'), /opencode-go/)
-
-  const broken = fakeCtx({
-    listProviders: () => { throw new Error('llm down') },
-    listModels: async () => [],
-  })
-  await apply(broken, {})
-  assert.match(broken.lines.map((line) => line.message).join('\n'), /llm down/)
+  assert.match(text(ctx), /catalog offline/)
+  assert.match(text(ctx), /record no subagent model-selection policy/)
 })
