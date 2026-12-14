@@ -1,7 +1,7 @@
 /**
- * Manifest and bundle-resource checks, mirroring the sibling bundles: the
- * patch composes the settings override and this plugin's own row, and every
- * shipped resource exists inside its documented limits.
+ * Manifest and bundle-resource checks: the bundle ships no model list, the
+ * patch only enables the seeding row, and every shipped resource exists inside
+ * its documented limits.
  */
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
@@ -19,7 +19,7 @@ test('package.json is a Host-only bundle manifest', () => {
   assert.equal(manifest.exports['./icon'], './icon.svg')
   assert.ok(manifest.exports['./locale/*.json'])
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
-  for (const file of ['index.js', 'lib', 'cordis.patch.yml', 'locale/*.json', 'icon.svg', 'README.md', 'CHANGELOG.md', 'LICENSE']) {
+  for (const file of ['index.js', 'lib', 'scripts', 'cordis.patch.yml', 'locale/*.json', 'icon.svg', 'README.md', 'CHANGELOG.md', 'LICENSE']) {
     assert.ok(manifest.files.includes(file), `files must ship ${file}`)
   }
   assert.equal(manifest.repository.url, 'git+https://github.com/anthony1x6000/dsh-opencode-go-subagents.git')
@@ -29,6 +29,32 @@ test('the patch inserts this plugin row', () => {
   const patch = read('cordis.patch.yml')
   assert.match(patch, /id: opencode-go-subagents/)
   assert.match(patch, /name: 'dsh-opencode-go-subagents'/)
+})
+
+test('the bundle ships no static model list', () => {
+  // Routes come from the live LLM runtime, so a name in the patch would only
+  // authorise what was true on the day it was written.
+  const patch = read('cordis.patch.yml')
+  assert.doesNotMatch(patch, /allowedModels/)
+  assert.doesNotMatch(patch, /model:/)
+  assert.doesNotMatch(patch, /muse-ember|deepseek-v4|glm-5|hy4-flash|sonnet|opus|haiku|fable/)
+  assert.doesNotMatch(read('index.js'), /muse-ember|deepseek-v4|glm-5|hy4-flash/)
+  assert.doesNotMatch(read('lib/routes.js'), /muse-ember|deepseek-v4|glm-5|hy4-flash|claude-code/)
+})
+
+test('the patch turns the listener-row allowlist off', () => {
+  // DSH's own row would append its static list first and win the first-event
+  // projection; with an empty list and `enabled: true` it would throw instead.
+  const patch = read('cordis.patch.yml')
+  assert.match(patch, /^- id: subagent-model-selection-settings$/m)
+  assert.match(patch, /enabled: false/)
+  assert.doesNotMatch(patch, /^ *- id: include:/m)
+})
+
+test('the migration command is shipped and executable by node', () => {
+  const script = read('scripts/migrate-session-policy.mjs')
+  assert.match(script.trimStart(), /^#!\/usr\/bin\/env node/)
+  assert.ok(script.includes('assertZstdHeaderFrame') || script.includes('not exactly one header line'))
 })
 
 test('the locale carries plugin-manager metadata in sentence case', () => {

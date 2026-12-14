@@ -1,116 +1,83 @@
 /**
- * Host half of the OpenCode Go subagent-models bundle.
+ * Host half of the subagent-routes bundle.
  *
- * The bundle patch (`cordis.patch.yml`) is the fix: it points the
- * subagent model-selection settings at every model the shipped opencode-go
- * route serves, so a parent session can launch subagents on any of them
- * instead of only the one route a restrictive allowlist happened to name.
- * (Session policies are recorded when a session starts and never widen
- * afterwards, so this takes effect in new sessions.)
+ * DSH gates explicit child model selection (`subagent`'s `provider`/`model`
+ * fields, `list_subagent_models`) on a durable per-Session
+ * `subagent/model-selection-policy`, and a Session can never widen it. DSH's
+ * own setting for that policy is a hand-written route list, so every model a
+ * route starts serving — a new Claude alias, a new opencode-go catalog entry —
+ * stays unusable until the profile is edited AND every Session that already
+ * recorded the old list is rewritten.
  *
- * This row is the boot-time check for the other half of the problem. An
- * allowed route still cannot launch when the `llm-pi-ai` route does not
- * serve the model — a pinned `models:` list missing the id, or, for
- * `muse-ember-1.1-free`, a pi-ai catalog that predates the model and has
- * not been described by `dsh-llm-custom-models`. The check logs each gap
- * with its remedy and otherwise confirms the count that can launch.
+ * This row removes the list: it reads the live LLM runtime at boot (every
+ * registered provider, every model each one serves right now) and records that
+ * whole catalog on each new Session, before DSH's static setting can. Both
+ * delegation directions therefore work without anyone naming a model id, and a
+ * provider that appears later in the same process is picked up on the next
+ * restart of the row.
  *
- * Never throws: a failed check is one log line, not a broken Harness.
+ * Never throws: a failed catalog read is one log line, not a broken Harness.
+ * Sessions created before this row was installed keep the policy they recorded;
+ * `scripts/migrate-session-policy.mjs` rewrites those logs offline.
  *
  * @module dsh-opencode-go-subagents
  */
 
-import { missingModels, normalizeConfig } from './lib/validate.js'
+import { normalizeConfig } from './lib/config.js'
+import { installSessionPolicySeed } from './lib/seed.js'
 
 export const name = 'opencode-go-subagents'
 
-/** Needs the live LLM runtime to ask which models the route serves. */
+/** Needs the live LLM runtime to ask which models the routes serve. */
 export const inject = ['llm']
 
 /**
- * Boot-check the cross direction (opencode-go -> claude-code): the patch
- * allows claude-code aliases as children, which only launches when the
- * claude-driver route is registered and serves them. Best-effort: its own
- * failure is one warning, never a reason to skip the primary check.
+ * How long activation waits for the first route collection. A slow provider
+ * (a model-discovery subprocess) must not hold up the Harness: after this the
+ * collection keeps running in the background and the next Session created
+ * seeds from it.
  */
-async function checkCrossProvider(logger, llm, crossProvider, crossModels) {
-  try {
-    const registered = llm.listProviders().some((candidate) => candidate.id === crossProvider)
-    if (!registered) {
-      logger?.warn?.(
-        `opencode-go-subagents: cross provider "${crossProvider}" is not registered;`
-        + ` ${crossProvider}/${crossModels.join(`, ${crossProvider}/`)} children cannot launch.`
-        + ` Install dsh-claude-driver to enable opencode-go -> Claude subagents.`,
-      )
-      return
-    }
-    const served = await llm.listModels(crossProvider)
-    const missing = missingModels(served.map((model) => model.id), crossModels)
-    for (const model of missing) {
-      logger?.warn?.(
-        `opencode-go-subagents: ${crossProvider}/${model} is allowed for subagents but the route does not serve it`
-        + `. Subagent launches on it will fail until then.`,
-      )
-    }
-    if (missing.length === 0) {
-      logger?.info?.(
-        `opencode-go-subagents: cross provider ${crossProvider} serves ${crossModels.length} of ${crossModels.length}`
-        + ` allowed subagent model(s) (${crossModels.map((model) => `${crossProvider}/${model}`).join(', ')})`,
-      )
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    logger?.warn?.(`opencode-go-subagents: cross-provider check failed: ${message}`)
-  }
+const BOOT_WAIT_MS = 2500
+
+/**
+ * Resolve `promise` unless `ms` elapses first. The underlying promise is never
+ * cancelled — its result still lands in the seed's route cache.
+ * @param promise - work to wait for.
+ * @param ms - budget in milliseconds.
+ * @returns the promise's value, or `undefined` once the budget runs out.
+ */
+function withinDeadline(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms, undefined)
+    timer.unref?.()
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
 }
 
 /**
- * Check the configured provider's served models against the allowed list.
- * @param ctx - Host plugin context.
- * @param config - this row's config: `provider` and `models`.
+ * Seed every new Session's subagent policy from the live route catalog.
+ * @param ctx - host plugin context.
+ * @param config - this row's config: `enabled` and `limit`.
  */
 export async function apply(ctx, config = {}) {
-  const logger = ctx.logger
-  const { provider, models, crossProvider, crossModels } = normalizeConfig(config)
-  try {
-    const llm = ctx.get('llm')
-    if (llm === undefined) {
-      logger?.warn?.(`opencode-go-subagents: no llm service; cannot check ${provider} subagent models`)
-      return
-    }
-    await checkCrossProvider(logger, llm, crossProvider, crossModels)
-    const registered = llm.listProviders().some((candidate) => candidate.id === provider)
-    if (!registered) {
-      logger?.warn?.(
-        `opencode-go-subagents: provider "${provider}" is not registered;`
-        + ` subagents cannot launch on it. Configure the route in llm-pi-ai first.`,
-      )
-      return
-    }
-    const served = await llm.listModels(provider)
-    const missing = missingModels(served.map((model) => model.id), models)
-    for (const model of missing) {
-      logger?.warn?.(
-        `opencode-go-subagents: ${provider}/${model} is allowed for subagents but the route does not serve it`
-        + (model === 'muse-ember-1.1-free'
-          ? '; the installed pi-ai catalog does not describe it — install dsh-llm-custom-models'
-          : '; add it to the route\'s models list in llm-pi-ai')
-        + `. Subagent launches on it will fail until then.`,
-      )
-    }
-    if (missing.length === 0) {
-      logger?.info?.(
-        `opencode-go-subagents: ${models.length} of ${models.length} allowed subagent model(s) served by ${provider}`
-        + ` (${models.join(', ')})`,
-      )
-    } else {
-      logger?.info?.(
-        `opencode-go-subagents: ${models.length - missing.length} of ${models.length} allowed subagent model(s)`
-        + ` served by ${provider} (${models.filter((model) => !missing.includes(model)).join(', ')})`,
-      )
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    logger?.error?.(`opencode-go-subagents: boot check failed: ${message}`)
+  const logger = ctx?.logger
+  const { enabled, limit } = normalizeConfig(config)
+  if (!enabled) return
+  const llm = ctx.get('llm')
+  if (llm === undefined) {
+    logger?.warn?.('opencode-go-subagents: no llm service, so new Sessions record no subagent'
+      + ' model-selection policy and can only delegate to their own route')
+    return
   }
+  const seed = installSessionPolicySeed(ctx, { llm, logger, limit })
+  await withinDeadline(seed.start(), BOOT_WAIT_MS)
 }

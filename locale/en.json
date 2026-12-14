@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "OpenCode Go subagent models",
-    "description": "Lets subagents launch on every model the opencode-go route serves — muse-ember-1.1-free, deepseek-v4.1-flash, glm-5.3, hy4-flash and muse-spark-1.3-contributor — instead of only the one route a restrictive subagent allowlist names. Sets the subagent model-selection allowlist for new sessions and warns at boot when an allowed model is not actually served; muse-ember-1.1-free also needs dsh-llm-custom-models to describe it in the pi-ai catalog."
+    "title": "Live subagent routes",
+    "description": "Records every route the live LLM runtime serves on each new Session, so subagents can launch on any model any provider offers — opencode-go and claude-code in both directions, at any depth — instead of only the models a hand-written allowlist names. Ships an offline command that rewrites the policy of Sessions that already recorded a narrow list."
   }
 }
