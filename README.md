@@ -56,6 +56,17 @@ On older DSH it also keeps recording the live catalog as the legacy
 Nothing here names a provider or a model: a route added to the Harness later is
 picked up without touching this bundle.
 
+## Rule sent to agents
+
+The same row contributes a system-prompt section beside the subagent delegation
+instructions. It tells every parent and child to use only the routes currently
+offered to it — the exact `provider`/`model` pairs from `list_subagent_models`
+or the parent's current route — and never to add, enable, alias, or reconfigure
+a model under another provider, or edit provider visibility or profile model
+configuration, to make a requested route selectable. If the requested model or
+provider is unavailable, the agent must tell the user it is unavailable and let
+the user decide; it configures one only when the user explicitly asks.
+
 ## Install
 
 ```sh
@@ -126,7 +137,7 @@ bits, so a failed run leaves the original log in place.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Provide the live selection service (and seed legacy Sessions). |
+| `enabled` | `true` | Provide the live selection service, contribute the agent rule (and seed legacy Sessions). |
 | `limit` | `256` | Maximum routes the selection service / Session policy may carry. |
 
 ```yaml

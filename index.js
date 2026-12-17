@@ -13,6 +13,8 @@
  * - provides `subagentModelSelection` backed by that live catalog, and
  *   refreshes it when an adapter or model catalog changes, so every running,
  *   restored, and child Session can select any route on any provider;
+ * - contributes a system-prompt rule so agents use only the routes currently
+ *   offered and never add a model under another provider to satisfy a request;
  * - still seeds `subagent/model-selection-policy` for older DSH versions that
  *   read the Session event and ignore the Host service.
  *
@@ -26,12 +28,13 @@
 import { defaultCachePath, loadRouteCache, saveRouteCache } from './lib/cache.js'
 import { normalizeConfig } from './lib/config.js'
 import { installLiveSelection } from './lib/live.js'
+import { installRouteRule } from './lib/rule.js'
 import { installSessionPolicySeed } from './lib/seed.js'
 
 export const name = 'cross-provider-subagents'
 
-/** Needs the live LLM runtime to ask which models the routes serve. */
-export const inject = ['llm']
+/** Needs the live LLM runtime and the prompt registry it instructs. */
+export const inject = ['llm', 'systemPrompt']
 
 /**
  * How long activation waits for the first route collection. A slow provider
@@ -75,6 +78,7 @@ export async function apply(ctx, config = {}) {
   const logger = ctx?.logger
   const { enabled, limit } = normalizeConfig(config)
   if (!enabled) return
+  installRouteRule(ctx, { logger })
   const llm = ctx.get('llm')
   if (llm === undefined) {
     logger?.warn?.('cross-provider-subagents: no llm service, so subagent route selection is disabled'

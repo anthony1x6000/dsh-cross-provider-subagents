@@ -12,13 +12,29 @@ import { apply } from '../index.js'
 function fakeCtx(llm) {
   const lines = []
   const listeners = []
+  const sections = []
   const provided = new Map()
   const record = (level) => (message) => lines.push({ level, message })
+  const systemPrompt = {
+    section: (section) => {
+      sections.push(section)
+      return () => {
+        const at = sections.indexOf(section)
+        if (at >= 0) sections.splice(at, 1)
+      }
+    },
+    getSectionOrder: (name) => (name === 'TOOL_SUBAGENT' ? 2800 : undefined),
+  }
   return {
     lines,
     listeners,
+    sections,
     provided,
-    get: (service) => (service === 'llm' ? llm : provided.get(service)),
+    get: (service) => {
+      if (service === 'llm') return llm
+      if (service === 'systemPrompt') return systemPrompt
+      return provided.get(service)
+    },
     provide: (name, value) => {
       provided.set(name, value)
       return () => provided.delete(name)
@@ -56,6 +72,18 @@ test('apply exposes every live route through the Host selection service', async 
   assert.match(text(ctx), /4 route\(s\) from 2 provider\(s\)/)
 })
 
+test('apply tells agents to use only offered routes and never add a model under another provider', async () => {
+  const ctx = fakeCtx(liveLlm)
+  await apply(ctx, {})
+  const rule = ctx.sections.find((section) => section.name === 'subagent-routes:policy')
+  assert.ok(rule, 'the route-selection rule is contributed')
+  assert.equal(rule.order, 2801)
+  assert.match(rule.text, /only the routes currently offered/i)
+  assert.match(rule.text, /Never add, enable, alias, or reconfigure a model under another provider/i)
+  assert.match(rule.text, /tell the user it is unavailable/i)
+  assert.match(rule.text, /let the user decide/i)
+})
+
 test('apply still seeds the legacy per-Session policy event first', async () => {
   const ctx = fakeCtx(liveLlm)
   await apply(ctx, {})
@@ -91,6 +119,7 @@ test('apply stays inert when disabled', async () => {
   const ctx = fakeCtx(liveLlm)
   await apply(ctx, { enabled: false })
   assert.equal(ctx.listeners.length, 0)
+  assert.equal(ctx.sections.length, 0)
   assert.equal(ctx.provided.size, 0)
   assert.equal(ctx.lines.length, 0)
 })
