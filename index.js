@@ -2,29 +2,30 @@
  * Host half of the subagent-routes bundle.
  *
  * DSH gates explicit child model selection (`subagent`'s `provider`/`model`
- * fields, `list_subagent_models`) on a durable per-Session
- * `subagent/model-selection-policy`, and a Session can never widen it. DSH's
- * own setting for that policy is a hand-written route list, so every model a
- * route starts serving — a new Claude alias, a new opencode-go catalog entry —
- * stays unusable until the profile is edited AND every Session that already
- * recorded the old list is rewritten.
+ * fields and `list_subagent_models`) on the Host `subagentModelSelection`
+ * service (current DSH) or on a durable per-Session policy event (older DSH).
+ * Either way, a hand-written route list goes stale the moment a provider adds
+ * a model or a new provider appears.
  *
- * This row removes the list: it reads the live LLM runtime at boot (every
- * registered provider, every model each one serves right now) and records that
- * whole catalog on each new Session, before DSH's static setting can. Both
- * delegation directions therefore work without anyone naming a model id, and a
- * provider that appears later in the same process is picked up on the next
- * restart of the row.
+ * This row removes the list. It reads the live LLM runtime (every registered
+ * provider, every model each one serves right now):
  *
- * Never throws: a failed catalog read is one log line, not a broken Harness.
- * Sessions created before this row was installed keep the policy they recorded;
- * `scripts/migrate-session-policy.mjs` rewrites those logs offline.
+ * - provides `subagentModelSelection` backed by that live catalog, and
+ *   refreshes it when an adapter or model catalog changes, so every running,
+ *   restored, and child Session can select any route on any provider;
+ * - still seeds `subagent/model-selection-policy` for older DSH versions that
+ *   read the Session event and ignore the Host service.
+ *
+ * The bundle patch disables the built-in `subagent-model-selection-settings`
+ * row so this live service is the one the delegation tools read. Never throws:
+ * a failed catalog read is one log line, not a broken Harness.
  *
  * @module dsh-opencode-go-subagents
  */
 
 import { defaultCachePath, loadRouteCache, saveRouteCache } from './lib/cache.js'
 import { normalizeConfig } from './lib/config.js'
+import { installLiveSelection } from './lib/live.js'
 import { installSessionPolicySeed } from './lib/seed.js'
 
 export const name = 'opencode-go-subagents'
@@ -35,14 +36,14 @@ export const inject = ['llm']
 /**
  * How long activation waits for the first route collection. A slow provider
  * (a model-discovery subprocess) must not hold up the Harness: after this the
- * collection keeps running in the background and the next Session created
- * seeds from it.
+ * collection keeps running in the background and the service still uses its
+ * cached catalog until the live refresh lands.
  */
 const BOOT_WAIT_MS = 2500
 
 /**
  * Resolve `promise` unless `ms` elapses first. The underlying promise is never
- * cancelled — its result still lands in the seed's route cache.
+ * cancelled — its result still lands in the route cache.
  * @param promise - work to wait for.
  * @param ms - budget in milliseconds.
  * @returns the promise's value, or `undefined` once the budget runs out.
@@ -65,7 +66,8 @@ function withinDeadline(promise, ms) {
 }
 
 /**
- * Seed every new Session's subagent policy from the live route catalog.
+ * Wire the live selection service and legacy Session seeding to the live LLM
+ * route catalog.
  * @param ctx - host plugin context.
  * @param config - this row's config: `enabled` and `limit`.
  */
@@ -75,15 +77,15 @@ export async function apply(ctx, config = {}) {
   if (!enabled) return
   const llm = ctx.get('llm')
   if (llm === undefined) {
-    logger?.warn?.('opencode-go-subagents: no llm service, so new Sessions record no subagent'
-      + ' model-selection policy and can only delegate to their own route')
+    logger?.warn?.('opencode-go-subagents: no llm service, so subagent route selection is disabled'
+      + ' and children inherit the parent route')
     return
   }
-  // Boot head start: the last successful catalog, so the first Session created
-  // after a restart is already seeded while the live refresh is still running.
+  // Boot head start: the last successful catalog, so the service and the first
+  // Session created after a restart work while the live refresh is running.
   const cachePath = defaultCachePath()
   const cached = loadRouteCache(cachePath)
-  const seed = installSessionPolicySeed(ctx, {
+  const live = installLiveSelection(ctx, {
     llm,
     logger,
     limit,
@@ -92,16 +94,25 @@ export async function apply(ctx, config = {}) {
       saveRouteCache(cachePath, routes)
     },
   })
-  const boot = seed.routes()
+  const seed = installSessionPolicySeed(ctx, {
+    llm,
+    logger,
+    limit,
+    initialRoutes: cached?.routes,
+    source: live,
+  })
+  const boot = live.routes()
   if (boot !== undefined) {
     // A plain console line: this is the one fact an operator needs when a new
-    // Session delegates to fewer routes than the harness serves.
+    // Session cannot delegate to every route the harness serves.
     console.log(`opencode-go-subagents: ${cached === undefined ? 'live' : 'cached'} route catalog, `
       + `${boot.length} route(s)${cached?.collectedAt === undefined ? '' : ` from ${cached.collectedAt}`}`)
   }
-  await withinDeadline(seed.start(), BOOT_WAIT_MS)
-  const live = seed.routes()
-  if (live !== undefined) {
-    console.log(`opencode-go-subagents: live route catalog ready, ${live.length} route(s)`)
+  await withinDeadline(live.start(), BOOT_WAIT_MS)
+  const refreshed = live.routes()
+  if (refreshed !== undefined) {
+    console.log(`opencode-go-subagents: live route catalog ready, ${refreshed.length} route(s)`)
   }
+  // Cordis disposes the listeners and the provided service with this fiber;
+  // returning a cleanup object from an apply callback is not a valid effect.
 }

@@ -1,7 +1,7 @@
 {
   "name": "dsh-opencode-go-subagents",
-  "version": "1.2.0",
-  "description": "DeepSeek Harness (DSH) bundle: records every route the live LLM runtime serves on each new Session, so subagents can launch on any model any provider offers (opencode-go and claude-code in both directions, at any depth) with no hand-written allowlist, plus an offline command that rewrites the policy of Sessions that already recorded a narrow one.",
+  "version": "1.3.0",
+  "description": "DeepSeek Harness (DSH) bundle: provides the live subagentModelSelection service from every model provider the LLM runtime serves, so subagents can launch on any model any provider offers \u2014 and every provider can call every other \u2014 at any depth, with no hand-written allowlist. Also seeds the legacy per-Session policy event and ships an offline rewrite command for old Sessions.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -30,7 +30,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/config.test.mjs test/routes.test.mjs test/seed.test.mjs test/apply.test.mjs test/migrate.test.mjs test/manifest.test.mjs"
+    "test": "node --test test/config.test.mjs test/routes.test.mjs test/seed.test.mjs test/apply.test.mjs test/live-service.test.mjs test/migrate.test.mjs test/manifest.test.mjs"
   },
   "dsh": {
     "bundle": {
@@ -39,7 +39,7 @@
   },
   "engines": {
     "node": ">=22.19.0",
-    "dsh": ">=0.2.2-rc.5 <0.3.0"
+    "dsh": ">=0.2.2-rc.5 <0.4.0"
   },
   "repository": {
     "type": "git",

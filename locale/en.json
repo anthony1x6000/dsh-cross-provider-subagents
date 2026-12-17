@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Live subagent routes",
-    "description": "Records every route the live LLM runtime serves on each new Session, so subagents can launch on any model any provider offers — opencode-go and claude-code in both directions, at any depth — instead of only the models a hand-written allowlist names. Ships an offline command that rewrites the policy of Sessions that already recorded a narrow list."
+    "description": "Provides the Host subagentModelSelection service from the live LLM catalog, so subagents can launch on any model any provider offers \u2014 every provider in both directions, at any depth \u2014 with no hand-written allowlist, refreshed when provider catalogs change. Also seeds the legacy per-Session policy event and ships an offline command that rewrites old Sessions that already recorded a narrow list."
   }
 }

@@ -1,21 +1,28 @@
 /**
- * Activation: the row wires the seed to the live LLM runtime and never throws
- * into the Harness, whatever the catalog does.
+ * Activation: the row wires the live selection service and legacy Session
+ * seeding to the live LLM runtime, and never throws into the Harness,
+ * whatever the catalog does.
  */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { apply } from '../index.js'
 
-/** Fake host context: records log lines and event listeners, serves `llm`. */
+/** Fake host context: records logs/listeners/provided services, serves `llm`. */
 function fakeCtx(llm) {
   const lines = []
   const listeners = []
+  const provided = new Map()
   const record = (level) => (message) => lines.push({ level, message })
   return {
     lines,
     listeners,
-    get: (service) => (service === 'llm' ? llm : undefined),
+    provided,
+    get: (service) => (service === 'llm' ? llm : provided.get(service)),
+    provide: (name, value) => {
+      provided.set(name, value)
+      return () => provided.delete(name)
+    },
     on: (name, listener, options) => {
       listeners.push({ name, listener, options })
       return () => {}
@@ -25,6 +32,7 @@ function fakeCtx(llm) {
 }
 
 const text = (ctx) => ctx.lines.map((line) => `${line.level} ${line.message}`).join('\n')
+const listenerOf = (ctx, name) => ctx.listeners.find((entry) => entry.name === name)
 
 const liveLlm = {
   listProviders: () => [{ id: 'opencode-go' }, { id: 'claude-code' }],
@@ -33,18 +41,27 @@ const liveLlm = {
     : [{ id: 'deepseek-v4.1-flash' }, { id: 'glm-5.3' }]),
 }
 
-test('apply seeds new Sessions from the live catalog', async () => {
+test('apply exposes every live route through the Host selection service', async () => {
   const ctx = fakeCtx(liveLlm)
   await apply(ctx, {})
-  const [registration] = ctx.listeners
-  assert.equal(registration.name, 'agent/created')
-  assert.deepEqual(registration.options, { prepend: true })
+  const service = ctx.provided.get('subagentModelSelection')
+  assert.ok(service)
+  assert.deepEqual(service.allowedRoutes().map((route) => `${route.provider}/${route.model}`), [
+    'claude-code/opus',
+    'claude-code/sonnet',
+    'opencode-go/deepseek-v4.1-flash',
+    'opencode-go/glm-5.3',
+  ])
+  assert.equal(service.defaultRoute(), undefined)
   assert.match(text(ctx), /4 route\(s\) from 2 provider\(s\)/)
 })
 
-test('apply records the routes on a Session DSH is creating', async () => {
+test('apply still seeds the legacy per-Session policy event first', async () => {
   const ctx = fakeCtx(liveLlm)
   await apply(ctx, {})
+  const created = listenerOf(ctx, 'agent/created')
+  assert.ok(created)
+  assert.deepEqual(created.options, { prepend: true })
   const log = []
   const session = {
     header: {},
@@ -52,7 +69,7 @@ test('apply records the routes on a Session DSH is creating', async () => {
     eventAt: () => undefined,
     append: (type, data) => log.push({ type, data }),
   }
-  ctx.listeners[0].listener({ agent: { session } })
+  created.listener({ agent: { session } })
   assert.equal(log.length, 1)
   assert.equal(log[0].type, 'subagent/model-selection-policy')
   assert.deepEqual(log[0].data.allowedModels.map((route) => `${route.provider}/${route.model}`), [
@@ -63,10 +80,18 @@ test('apply records the routes on a Session DSH is creating', async () => {
   ])
 })
 
+test('apply watches adapter and catalog changes for live route refreshes', async () => {
+  const ctx = fakeCtx(liveLlm)
+  await apply(ctx, {})
+  assert.ok(listenerOf(ctx, 'llm/adapters-updated'))
+  assert.ok(listenerOf(ctx, 'llm/models-updated'))
+})
+
 test('apply stays inert when disabled', async () => {
   const ctx = fakeCtx(liveLlm)
   await apply(ctx, { enabled: false })
   assert.equal(ctx.listeners.length, 0)
+  assert.equal(ctx.provided.size, 0)
   assert.equal(ctx.lines.length, 0)
 })
 
@@ -74,6 +99,7 @@ test('apply warns instead of throwing when there is no llm service', async () =>
   const ctx = fakeCtx(undefined)
   await apply(ctx, {})
   assert.match(text(ctx), /no llm service/)
+  assert.equal(ctx.provided.size, 0)
 })
 
 test('apply survives a runtime whose catalog cannot be read', async () => {
@@ -85,5 +111,7 @@ test('apply survives a runtime whose catalog cannot be read', async () => {
   })
   await apply(ctx, {})
   assert.match(text(ctx), /catalog offline/)
-  assert.match(text(ctx), /record no subagent model-selection policy/)
+  assert.match(text(ctx), /explicit subagent route selection is off/)
+  // No catalog means no routes; the service still exists but reports selection off.
+  assert.equal(ctx.provided.get('subagentModelSelection').allowedRoutes(), undefined)
 })

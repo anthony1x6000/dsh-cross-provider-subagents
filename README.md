@@ -1,54 +1,60 @@
 # dsh-opencode-go-subagents
 
 A DeepSeek Harness (DSH) bundle that lets a session launch subagents on every
-model every registered provider serves — opencode-go and Claude Code in both
-directions, at any delegation depth — with no hand-written allowlist anywhere.
+model every registered provider serves — Command Code, opencode-go, Claude Code
+and any other installed LLM route, from any parent, at any delegation depth —
+with no hand-written allowlist anywhere.
 
 ```
-Error: child LLM route "opencode-go/glm-5.3" is not allowed for this Session
+Error: child LLM route "commandcode/claude-haiku-5-5" is not allowed by the current subagent model selection setting
 ```
 
 ## Why that error exists
 
-Explicit subagent model selection is governed by a per-session policy. When a
-top-level session is created, DSH appends one
-`subagent/model-selection-policy` event to the session log, and every later
-`subagent` launch and `list_subagent_models` call is checked against it.
+Explicit subagent model selection (`subagent`'s `provider`/`model` fields and
+`list_subagent_models`) reads the Host `subagentModelSelection` service at each
+delegation. DSH's own provider of that service,
+`subagent-model-selection-settings`, returns a hand-written route list
+(`allowedModels`); when it is disabled it returns `undefined`, which restricts
+explicit selection to the parent route — so only the parent provider's own
+models work, and a new model or provider stays unusable until someone edits the
+list or switches the parent.
 
-Two properties of that record matter:
-
-- **It is frozen at creation.** The projection that reads it keeps the FIRST
-  event it sees and ignores every later one. Appending a wider policy later
-  never helps: the Session keeps what it recorded.
-- **DSH's own row records a hand-written list.** `subagent-model-selection-settings`
-  is configured with static `provider`/`model` ids, so the policy can only name
-  models that existed when the profile was written.
-
-Together that means every model a route starts serving — a new Claude model
-under a new id, a new opencode-go catalog entry — is unusable for every Session
-created before the profile edit, and already-created Sessions can never be
-widened at all.
+Older DSH releases (before 0.2.2-rc.3) instead recorded one
+`subagent/model-selection-policy` event on each Session at creation and ignored
+every later widening. This bundle covers both mechanisms.
 
 ## What this plugin does
 
-It removes the list. At boot the host row asks the live LLM runtime which
-providers and models it serves right now:
+It removes the list. The host row asks the live LLM runtime which providers and
+models it serves right now:
 
 ```js
 llm.listProviders()                     // every registered route
 await llm.listModels(provider.id)       // every model that route serves today
 ```
 
-That whole catalog is recorded on each new top-level Session, in the same
-`agent/created` moment DSH uses, before DSH's own (now disabled) static append
-can win the first-event projection. Subagent Sessions inherit the parent policy,
-so the grant reaches every delegation depth. Nothing here names a provider or a
-model: a route added to the Harness later is picked up without touching this
-bundle.
+On current DSH it provides the Host `subagentModelSelection` service itself
+(`allowedRoutes()` returns the whole live catalog; `defaultRoute()` inherits the
+parent). The route list refreshes on `llm/adapters-updated` and
+`llm/models-updated`, so a provider or model that appears after boot becomes
+selectable without a restart, and an edit reaches every running, restored, and
+child Session. If no catalog can be read, `allowedRoutes()` returns `undefined`
+so children inherit the parent route instead of failing with an empty allowlist.
 
-The bundle patch therefore ships **no** `allowedModels` at all, and turns the
-settings row off explicitly (`enabled: false`) — with `enabled: true` and an
-empty list DSH would throw while creating a Session.
+The bundle patch disables the built-in `subagent-model-selection-settings` row
+outright (`disabled: true`): left mounted, that row would claim
+`subagentModelSelection` and shadow this plugin's live service. A profile-layer
+override wins over the bundle patch, so remove or disable any profile row for
+`subagent-model-selection-settings`. The Subagent settings card in the Web UI
+disappears with the row; selection is catalog-driven now.
+
+On older DSH it also keeps recording the live catalog as the legacy
+`subagent/model-selection-policy` event on each new top-level Session, first on
+`agent/created`, so subagent Sessions inherit it at every delegation depth.
+
+Nothing here names a provider or a model: a route added to the Harness later is
+picked up without touching this bundle.
 
 ## Install
 
@@ -56,16 +62,15 @@ empty list DSH would throw while creating a Session.
 dsh plugin --profile web add "github:anthony1x6000/dsh-opencode-go-subagents#main"
 ```
 
-A profile-layer entry for `subagent-model-selection-settings` wins over the
-bundle patch. If your profile still sets `allowedModels`, delete that row: it is
-at best redundant (the live seed records first) and at worst a stale list that
-misleads the next reader.
+If your profile or home patch still carries a `subagent-model-selection-settings`
+row with `allowedModels`, delete it: it would re-enable the built-in service and
+hide the live one.
 
-## Sessions that already recorded a policy
+## Sessions that already recorded a policy (older DSH only)
 
-New sessions are fixed by the plugin. Existing session logs are not: they hold
-the policy they recorded, and the projection ignores anything appended later.
-Rewrite such a log offline, with the Harness stopped:
+Current DSH ignores `subagent/model-selection-policy` (the event is log-only),
+so existing Sessions need no rewrite. On older DSH a Session keeps the policy it
+recorded; rewrite such a log offline, with the Harness stopped:
 
 ```sh
 node scripts/migrate-session-policy.mjs \
@@ -121,8 +126,8 @@ bits, so a failed run leaves the original log in place.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Record the live catalog on new Sessions. |
-| `limit` | `256` | Maximum routes one Session policy may carry. |
+| `enabled` | `true` | Provide the live selection service (and seed legacy Sessions). |
+| `limit` | `256` | Maximum routes the selection service / Session policy may carry. |
 
 ```yaml
 - id: opencode-go-subagents
@@ -134,19 +139,26 @@ bits, so a failed run leaves the original log in place.
 
 ## Limits
 
-- A provider that appears *after* boot in the same process is only picked up by
-  the next Harness restart (the catalog is read once, at activation).
-- A session created while no catalog could be read records no policy and can
-  only delegate to its own route; the boot log says so.
+- A provider whose model catalog cannot be read at boot is omitted from the
+  selection list and named in the warning log; it joins on the next catalog
+  event that can be read (usually the next refresh).
+- `limit` caps the combined catalog across all providers (256 by default). A
+  large provider such as Command Code with 113+ models plus several others can
+  approach it; raise `limit` if a route you expect is missing.
+- `listModels` reflects what each provider advertises to pickers. A model a
+  provider hides from its picker (for example a Command Code model filtered by
+  the account's plan, or `visibleModels` narrowing the route) is not in the
+  allowlist; widen the provider's own picker config to expose it.
 - Model ids are whatever the providers advertise. Claude Code serves its stable
   aliases (`sonnet`, `opus`, `haiku`, `fable`) plus whatever its own model
-  discovery reports, all of which the dynamic seed covers.
+  discovery reports.
 
 ## Tests
 
 ```sh
 node --test test/config.test.mjs test/routes.test.mjs test/seed.test.mjs \
-  test/apply.test.mjs test/migrate.test.mjs test/manifest.test.mjs
+  test/apply.test.mjs test/live-service.test.mjs test/migrate.test.mjs \
+  test/manifest.test.mjs
 ```
 
 ## License
