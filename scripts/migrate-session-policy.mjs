@@ -35,7 +35,7 @@
  * source is a Session created after the plugin was installed: its policy IS the
  * live catalog. `--dry-run` is the default; only `--write` touches the log.
  *
- * @module dsh-opencode-go-subagents/scripts/migrate-session-policy
+ * @module dsh-cross-provider-subagents/scripts/migrate-session-policy
  */
 
 import { spawnSync } from 'node:child_process'

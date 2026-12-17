@@ -1,4 +1,4 @@
-# dsh-opencode-go-subagents
+# dsh-cross-provider-subagents
 
 A DeepSeek Harness (DSH) bundle that lets a session launch subagents on every
 model every registered provider serves — Command Code, opencode-go, Claude Code
@@ -59,7 +59,7 @@ picked up without touching this bundle.
 ## Install
 
 ```sh
-dsh plugin --profile web add "github:anthony1x6000/dsh-opencode-go-subagents#main"
+dsh plugin --profile web add "github:anthony1x6000/dsh-cross-provider-subagents#main"
 ```
 
 If your profile or home patch still carries a `subagent-model-selection-settings`
@@ -130,8 +130,8 @@ bits, so a failed run leaves the original log in place.
 | `limit` | `256` | Maximum routes the selection service / Session policy may carry. |
 
 ```yaml
-- id: opencode-go-subagents
-  name: 'dsh-opencode-go-subagents'
+- id: cross-provider-subagents
+  name: 'dsh-cross-provider-subagents'
   config:
     enabled: true
     limit: 256

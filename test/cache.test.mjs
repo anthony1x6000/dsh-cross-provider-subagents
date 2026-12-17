@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { defaultCachePath, loadRouteCache, saveRouteCache } from '../lib/cache.js'
 
 function workdir() {
-  const dir = mkdtempSync(join(tmpdir(), 'opencode-go-subagents-cache-'))
+  const dir = mkdtempSync(join(tmpdir(), 'cross-provider-subagents-cache-'))
   return { dir, path: join(dir, 'nested', 'routes.json'), dispose: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
@@ -75,6 +75,6 @@ test('saving nothing leaves the previous catalog alone', () => {
 })
 
 test('defaultCachePath honours DSH_HOME and falls back to ~/.dsh', () => {
-  assert.equal(defaultCachePath({ DSH_HOME: '/tmp/home' }), '/tmp/home/storages/opencode-go-subagents/routes.json')
-  assert.equal(defaultCachePath({ HOME: '/home/someone' }), '/home/someone/.dsh/storages/opencode-go-subagents/routes.json')
+  assert.equal(defaultCachePath({ DSH_HOME: '/tmp/home' }), '/tmp/home/storages/cross-provider-subagents/routes.json')
+  assert.equal(defaultCachePath({ HOME: '/home/someone' }), '/home/someone/.dsh/storages/cross-provider-subagents/routes.json')
 })
