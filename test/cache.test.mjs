@@ -3,9 +3,9 @@
  * record a policy before the live catalog has answered.
  */
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 import { defaultCachePath, loadRouteCache, saveRouteCache } from '../lib/cache.js'
@@ -36,6 +36,7 @@ test('a saved catalog loads back with its routes and timestamp', () => {
 
 test('an unreadable, foreign, or empty cache is simply absent', () => {
   const { dir, path, dispose } = workdir()
+  mkdirSync(dirname(path), { recursive: true })
   try {
     assert.equal(loadRouteCache(path), undefined)
     writeFileSync(path, 'not json')

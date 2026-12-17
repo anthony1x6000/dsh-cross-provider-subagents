@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0
+
+- **Live Host selection service.** DSH >= 0.2.2-rc.3 reads
+  `ctx.subagentModelSelection.allowedRoutes()` at every delegation and ignores
+  the per-Session `subagent/model-selection-policy` event (it is log-only).
+  The bundle patch still disabled the built-in `subagent-model-selection-settings`
+  row only through `enabled: false`, which left that service mounted and
+  returning `undefined` — so explicit child selection was limited to the parent
+  route, and only the parent provider's model worked. The row is now disabled
+  outright and this bundle provides `subagentModelSelection` itself, backed by
+  every registered provider and every model `llm.listModels()` advertises,
+  refreshed on `llm/adapters-updated` and `llm/models-updated`. Every provider
+  can now be selected as a child from every other provider, in running,
+  restored, and child Sessions, without a restart or per-Session rewrite.
+- No catalog means selection is reported off (`allowedRoutes()` returns
+  `undefined`) so children inherit the parent route instead of failing with an
+  empty allowlist.
+- The legacy Session-event seeding remains for older DSH releases that still
+  read the recorded policy.
+- Manifest: `engines.dsh` admits the 0.3.0 line.
+
 ## 1.2.0
 
 - **No static model list.** The bundle patch no longer ships `allowedModels`;

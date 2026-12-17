@@ -4,32 +4,32 @@
 #   dsh plugin --profile web add "github:anthony1x6000/dsh-opencode-go-subagents#main"
 #
 # Why: DSH gates explicit child model selection (`subagent`'s `provider`/`model`
-# fields, and `list_subagent_models`) on a durable per-Session
-# `subagent/model-selection-policy`. A Session records it once, while it is
-# created, and the projection keeps the FIRST event it sees — a later append can
-# never widen it. DSH's own setting row records a hand-written route list, so
-# every model a route starts serving stays unusable until the profile is edited
-# AND every Session created before the edit is rewritten.
+# fields, and `list_subagent_models`) on a route allowlist. On current DSH
+# that allowlist is the Host `subagentModelSelection` service, read at every
+# delegation; on older DSH it is a per-Session policy event recorded once at
+# creation. Either way DSH's own setting is a hand-written route list, so every
+# model a provider starts serving — or a provider added later — stays unusable
+# until someone edits that list.
 #
-# This patch removes the list. The host row below reads the live LLM runtime at
-# boot (every registered provider, every model each one serves right now) and
-# records that whole catalog on each new Session, before DSH's own row could
-# append a static one. Both delegation directions work without naming a model
-# id, so an opencode-go parent can call Claude children and a Claude parent can
-# call opencode-go children, at any depth.
+# This bundle replaces the list with the live LLM catalog:
 #
-# The settings row is turned OFF rather than left empty: with a static list it
-# would append that list first and win; with `enabled: true` and no models it
-# would throw while creating a Session.
+#   - the row provides the Host `subagentModelSelection` service itself, backed
+#     by every registered provider and every model it advertises right now,
+#     refreshed on `llm/adapters-updated` and `llm/models-updated`;
+#   - it also keeps seeding the legacy per-Session policy event for older DSH
+#     releases that read the log instead of the Host service.
 #
-# A profile-layer entry for the same row wins over this bundle, so a profile
-# that still sets a static route list keeps DSH's own append (the live seed still
-# runs first and wins the Session, but the profile row is now pointless — delete
-# it). Sessions that already recorded a policy keep the policy they recorded;
+# The built-in `subagent-model-selection-settings` row is disabled: its service
+# would otherwise claim `subagentModelSelection` and restrict selection to its
+# static list (or to the parent route when disabled). Disabling the row removes
+# that service so the live one is the only provider of the name.
+#
+# Sessions that already recorded a narrow policy on older DSH keep it;
 # `scripts/migrate-session-policy.mjs` rewrites those logs offline.
 
 - id: subagent-model-selection-settings
   name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'
+  disabled: true
   config:
     enabled: false
 

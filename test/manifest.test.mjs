@@ -1,7 +1,8 @@
 /**
  * Manifest and bundle-resource checks: the bundle ships no model list, the
- * patch only enables the seeding row, and every shipped resource exists inside
- * its documented limits.
+ * patch disables the built-in settings row so the live service owns
+ * `subagentModelSelection`, and every shipped resource exists inside its
+ * documented limits.
  */
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
@@ -42,13 +43,22 @@ test('the bundle ships no static model list', () => {
   assert.doesNotMatch(read('lib/routes.js'), /muse-ember|deepseek-v4|glm-5|hy4-flash|claude-code/)
 })
 
-test('the patch turns the listener-row allowlist off', () => {
-  // DSH's own row would append its static list first and win the first-event
-  // projection; with an empty list and `enabled: true` it would throw instead.
+test('the patch disables the built-in settings row', () => {
+  // The built-in row would claim `subagentModelSelection` for its static list
+  // (or restrict selection to the parent route when disabled), so it must be
+  // removed from the composition for the live service to own the name.
   const patch = read('cordis.patch.yml')
   assert.match(patch, /^- id: subagent-model-selection-settings$/m)
+  assert.match(patch, /disabled: true/)
   assert.match(patch, /enabled: false/)
   assert.doesNotMatch(patch, /^ *- id: include:/m)
+})
+
+test('the row provides the live Host selection service', () => {
+  assert.match(read('lib/live.js'), /export const SERVICE = 'subagentModelSelection'/)
+  assert.match(read('index.js'), /installLiveSelection/)
+  assert.match(read('lib/live.js'), /llm\/adapters-updated/)
+  assert.match(read('lib/live.js'), /llm\/models-updated/)
 })
 
 test('the migration command is shipped and executable by node', () => {
