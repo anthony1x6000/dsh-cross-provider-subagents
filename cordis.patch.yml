@@ -1,7 +1,7 @@
 # Subagent routes bundle.
 #
 # Install:
-#   dsh plugin --profile web add "github:anthony1x6000/dsh-opencode-go-subagents#main"
+#   dsh plugin --profile web add "github:anthony1x6000/dsh-cross-provider-subagents#main"
 #
 # Why: DSH gates explicit child model selection (`subagent`'s `provider`/`model`
 # fields, and `list_subagent_models`) on a route allowlist. On current DSH
@@ -34,8 +34,8 @@
     enabled: false
 
 - insert:
-    - id: opencode-go-subagents
-      name: 'dsh-opencode-go-subagents'
+    - id: cross-provider-subagents
+      name: 'dsh-cross-provider-subagents'
       config:
         enabled: true
         limit: 256

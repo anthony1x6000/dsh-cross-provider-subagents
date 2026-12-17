@@ -14,7 +14,7 @@ const read = (file) => readFileSync(join(root, file), 'utf8')
 
 test('package.json is a Host-only bundle manifest', () => {
   const manifest = JSON.parse(read('package.json'))
-  assert.equal(manifest.name, 'dsh-opencode-go-subagents')
+  assert.equal(manifest.name, 'dsh-cross-provider-subagents')
   assert.equal(manifest.type, 'module')
   assert.equal(manifest.exports['.'], './index.js')
   assert.equal(manifest.exports['./icon'], './icon.svg')
@@ -23,13 +23,13 @@ test('package.json is a Host-only bundle manifest', () => {
   for (const file of ['index.js', 'lib', 'scripts', 'cordis.patch.yml', 'locale/*.json', 'icon.svg', 'README.md', 'CHANGELOG.md', 'LICENSE']) {
     assert.ok(manifest.files.includes(file), `files must ship ${file}`)
   }
-  assert.equal(manifest.repository.url, 'git+https://github.com/anthony1x6000/dsh-opencode-go-subagents.git')
+  assert.equal(manifest.repository.url, 'git+https://github.com/anthony1x6000/dsh-cross-provider-subagents.git')
 })
 
 test('the patch inserts this plugin row', () => {
   const patch = read('cordis.patch.yml')
-  assert.match(patch, /id: opencode-go-subagents/)
-  assert.match(patch, /name: 'dsh-opencode-go-subagents'/)
+  assert.match(patch, /id: cross-provider-subagents/)
+  assert.match(patch, /name: 'dsh-cross-provider-subagents'/)
 })
 
 test('the bundle ships no static model list', () => {

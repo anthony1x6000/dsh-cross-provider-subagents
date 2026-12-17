@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+- Rename the package and repository from `dsh-opencode-go-subagents` to
+  `dsh-cross-provider-subagents`: the bundle serves every registered model
+  provider, not only opencode-go, and the old name hid that. The plugin row id
+  is now `cross-provider-subagents`, its route cache moves to
+  `storages/cross-provider-subagents/routes.json`, and log prefixes use the new
+  name.
+
 ## 1.3.0
 
 - **Live Host selection service.** DSH >= 0.2.2-rc.3 reads

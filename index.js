@@ -20,7 +20,7 @@
  * row so this live service is the one the delegation tools read. Never throws:
  * a failed catalog read is one log line, not a broken Harness.
  *
- * @module dsh-opencode-go-subagents
+ * @module dsh-cross-provider-subagents
  */
 
 import { defaultCachePath, loadRouteCache, saveRouteCache } from './lib/cache.js'
@@ -28,7 +28,7 @@ import { normalizeConfig } from './lib/config.js'
 import { installLiveSelection } from './lib/live.js'
 import { installSessionPolicySeed } from './lib/seed.js'
 
-export const name = 'opencode-go-subagents'
+export const name = 'cross-provider-subagents'
 
 /** Needs the live LLM runtime to ask which models the routes serve. */
 export const inject = ['llm']
@@ -77,7 +77,7 @@ export async function apply(ctx, config = {}) {
   if (!enabled) return
   const llm = ctx.get('llm')
   if (llm === undefined) {
-    logger?.warn?.('opencode-go-subagents: no llm service, so subagent route selection is disabled'
+    logger?.warn?.('cross-provider-subagents: no llm service, so subagent route selection is disabled'
       + ' and children inherit the parent route')
     return
   }
@@ -105,13 +105,13 @@ export async function apply(ctx, config = {}) {
   if (boot !== undefined) {
     // A plain console line: this is the one fact an operator needs when a new
     // Session cannot delegate to every route the harness serves.
-    console.log(`opencode-go-subagents: ${cached === undefined ? 'live' : 'cached'} route catalog, `
+    console.log(`cross-provider-subagents: ${cached === undefined ? 'live' : 'cached'} route catalog, `
       + `${boot.length} route(s)${cached?.collectedAt === undefined ? '' : ` from ${cached.collectedAt}`}`)
   }
   await withinDeadline(live.start(), BOOT_WAIT_MS)
   const refreshed = live.routes()
   if (refreshed !== undefined) {
-    console.log(`opencode-go-subagents: live route catalog ready, ${refreshed.length} route(s)`)
+    console.log(`cross-provider-subagents: live route catalog ready, ${refreshed.length} route(s)`)
   }
   // Cordis disposes the listeners and the provided service with this fiber;
   // returning a cleanup object from an apply callback is not a valid effect.
