@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+
+- **Agent-facing rule.** The row contributes a system-prompt section beside the
+  subagent delegation guidance: use only the routes currently offered, never
+  add, enable, alias, or reconfigure a model under another provider or edit
+  provider/profile model configuration to make a route selectable, and when a
+  requested model or provider is unavailable, tell the user and let them decide
+  (configure only on an explicit request). The rule reaches every parent and
+  child prompt whenever the row is enabled and the `systemPrompt` service is
+  available, so a missing route cannot silently become a new provider edit.
+
 ## 1.4.0
 
 - Rename the package and repository from `dsh-opencode-go-subagents` to
