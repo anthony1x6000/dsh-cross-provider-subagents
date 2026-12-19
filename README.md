@@ -164,12 +164,29 @@ bits, so a failed run leaves the original log in place.
   aliases (`sonnet`, `opus`, `haiku`, `fable`) plus whatever its own model
   discovery reports.
 
+## Failure diagnostics
+
+When a `subagent`, `subagent_fork`, or `list_subagent_models` call fails — and
+for any tool failure carrying a provider/model route error code — the error
+keeps its original message and code and gains the live LLM catalog:
+- every registered provider and the valid subset whose model catalog answered;
+- every model each valid provider currently advertises (not capped by `limit`);
+- the endpoints reported by the runtime: configured endpoint fields from the
+  provider's settings, the adapter's default endpoint, and endpoint
+  environment-variable names. An adapter that reports no endpoint is listed as
+  "no endpoint reported by the adapter" rather than filled in with a guess.
+
+The catalog read reuses the same per-provider timeout as route discovery, so a
+hung provider shows up as unavailable instead of blocking the failed call. A
+catalog read that cannot run at all is reported as unavailable and leaves the
+original tool failure unchanged.
+
 ## Tests
 
 ```sh
 node --test test/config.test.mjs test/routes.test.mjs test/seed.test.mjs \
-  test/apply.test.mjs test/live-service.test.mjs test/migrate.test.mjs \
-  test/manifest.test.mjs
+  test/apply.test.mjs test/live-service.test.mjs test/failure-catalog.test.mjs \
+  test/migrate.test.mjs test/manifest.test.mjs
 ```
 
 ## License
