@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0
+
+- **Failure catalog.** A failed `subagent`, `subagent_fork`, or
+  `list_subagent_models` call (and any tool failure with a provider/model route
+  error code) now appends the live LLM catalog to the error: every registered
+  provider, the valid subset whose catalog answered, every advertised model for
+  each valid provider, and the endpoints the runtime reports. Configured
+  endpoints come from provider settings, the adapter's default endpoint and
+  endpoint environment-variable names come from its configurable-provider
+  directory entry, and an adapter that reports none is named as such rather
+  than guessed. The original error message and code are preserved and the
+  catalog read is bounded by the same per-provider timeout as route discovery.
+  Endpoint credentials are stripped and secrets are never printed.
+
 ## 1.5.0
 
 - **Agent-facing rule.** The row contributes a system-prompt section beside the

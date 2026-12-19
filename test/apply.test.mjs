@@ -115,6 +115,25 @@ test('apply watches adapter and catalog changes for live route refreshes', async
   assert.ok(listenerOf(ctx, 'llm/models-updated'))
 })
 
+test('apply enriches failed subagent calls with the live provider and model catalog', async () => {
+  const ctx = fakeCtx(liveLlm)
+  await apply(ctx, {})
+  const hook = listenerOf(ctx, 'tools/post-execute')
+  assert.ok(hook)
+  const decision = await hook.listener(
+    { name: 'subagent' },
+    {
+      isError: true,
+      error: { message: 'route not allowed', info: { name: 'SubagentError', code: 'MODEL_ROUTE_NOT_ALLOWED' } },
+      content: [{ type: 'text', text: 'Error: route not allowed' }],
+    },
+    async () => ({ kind: 'accept' }),
+  )
+  assert.equal(decision.content.length, 2)
+  assert.match(decision.content[1].text, /Valid providers: claude-code, opencode-go/)
+  assert.match(decision.content[1].text, /opencode-go: deepseek-v4\.1-flash, glm-5\.3/)
+})
+
 test('apply stays inert when disabled', async () => {
   const ctx = fakeCtx(liveLlm)
   await apply(ctx, { enabled: false })

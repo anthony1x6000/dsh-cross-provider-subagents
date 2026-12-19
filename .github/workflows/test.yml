@@ -19,8 +19,8 @@ jobs:
       - name: Unit and manifest tests
         run: >-
           node --test test/config.test.mjs test/routes.test.mjs test/seed.test.mjs
-          test/apply.test.mjs test/live-service.test.mjs test/migrate.test.mjs
-          test/manifest.test.mjs
+          test/apply.test.mjs test/live-service.test.mjs test/failure-catalog.test.mjs
+          test/migrate.test.mjs test/manifest.test.mjs
 
       - name: Bundle syntax check
         run: |
@@ -29,6 +29,7 @@ jobs:
           node --check lib/routes.js
           node --check lib/seed.js
           node --check lib/live.js
+          node --check lib/failure.js
           node --check scripts/migrate-session-policy.mjs
           node -e "JSON.parse(require('node:fs').readFileSync('locale/en.json','utf8'))"
           node -e "JSON.parse(require('node:fs').readFileSync('package.json','utf8'))"

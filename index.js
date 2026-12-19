@@ -27,6 +27,7 @@
 
 import { defaultCachePath, loadRouteCache, saveRouteCache } from './lib/cache.js'
 import { normalizeConfig } from './lib/config.js'
+import { installFailureCatalog } from './lib/failure.js'
 import { installLiveSelection } from './lib/live.js'
 import { installRouteRule } from './lib/rule.js'
 import { installSessionPolicySeed } from './lib/seed.js'
@@ -85,6 +86,7 @@ export async function apply(ctx, config = {}) {
       + ' and children inherit the parent route')
     return
   }
+  installFailureCatalog(ctx, { llm, logger })
   // Boot head start: the last successful catalog, so the service and the first
   // Session created after a restart work while the live refresh is running.
   const cachePath = defaultCachePath()
