@@ -114,7 +114,7 @@ test('collectFailureCatalog separates valid, failing, and empty providers', asyn
   }
   const catalog = await collectFailureCatalog(llm)
 
-  assert.deepEqual(catalog.registered, ['alpha', 'beta', 'gamma', 'delta'])
+  assert.deepEqual(catalog.registered, ['alpha', 'beta', 'delta', 'gamma'])
   assert.deepEqual(catalog.valid, ['alpha', 'delta'])
   assert.deepEqual(catalog.empty, ['gamma'])
   assert.deepEqual(catalog.failures.map((failure) => failure.provider), ['beta'])
@@ -162,7 +162,10 @@ test('collectFailureCatalog strips credentials from reported endpoints', async (
     settings: {
       describe: () => [{
         ns: 'ns',
-        value: { baseURL: 'https://user:secret@proxy.example/v1', apiKey: 'sk-never-show' },
+        value: {
+          baseURL: 'https://user:secret@proxy.example/v1?api_key=sk-never-show#frag',
+          apiKey: 'sk-never-show',
+        },
       }],
     },
   })
