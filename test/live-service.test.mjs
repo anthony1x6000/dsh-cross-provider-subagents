@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { apply } from '../index.js'
+import { installLiveSelection } from '../lib/live.js'
 
 /** Fake host context that records listeners, logs, and provided services. */
 function fakeCtx(llm, services = {}) {
@@ -105,6 +106,14 @@ test('the live service falls back cleanly when no route is discoverable yet', as
   // undefined tells tool-subagent that model selection is not enabled and the
   // child inherits the parent route, instead of reporting an invalid empty list.
   assert.equal(service.allowedRoutes(), undefined)
+})
+
+test('an empty live pass keeps the cached catalog instead of erasing it at boot', async () => {
+  const ctx = fakeCtx(dynamicLlm({}))
+  const cached = [{ provider: 'opencode-go', model: 'glm-5.3' }]
+  const live = installLiveSelection(ctx, { llm: ctx.get('llm'), logger: ctx.logger, initialRoutes: cached })
+  await live.start()
+  assert.deepEqual(pairs(live.allowedRoutes()), ['opencode-go/glm-5.3'])
 })
 
 test('apply leaves an existing subagentModelSelection service in place and says so', async () => {
