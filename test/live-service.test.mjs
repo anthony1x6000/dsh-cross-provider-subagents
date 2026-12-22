@@ -10,13 +10,15 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { beforeEach, test } from 'node:test'
 
 import { apply } from '../index.js'
 import { installLiveSelection } from '../lib/live.js'
 
-// Every apply() saves its catalog to the harness route cache, so each run gets its own home.
-process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'cross-provider-live-'))
+// Every apply() saves its catalog to the harness route cache, so each test gets its own home.
+beforeEach(() => {
+  process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'cross-provider-live-'))
+})
 
 /** Fake host context that records listeners, logs, and provided services. */
 function fakeCtx(llm, services = {}) {

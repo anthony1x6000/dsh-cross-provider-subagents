@@ -4,9 +4,17 @@
  * whatever the catalog does.
  */
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, test } from 'node:test'
 
 import { apply } from '../index.js'
+
+// Every apply() saves its catalog to the harness route cache, so each test gets its own home.
+beforeEach(() => {
+  process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'cross-provider-apply-'))
+})
 
 /** Fake host context: records logs/listeners/provided services, serves `llm`. */
 function fakeCtx(llm) {
