@@ -255,6 +255,49 @@ test('installFailureCatalog leaves successful and unrelated calls untouched', as
   assert.equal(nextCalls, 2)
 })
 
+test('installFailureCatalog skips the full catalog for non-route subagent failures', async () => {
+  const { hook } = install(alphaBetaLlm, { settings: { describe: () => [] } })
+  const next = async () => ({ kind: 'accept' })
+
+  const limitHit = await hook(
+    { name: 'subagent' },
+    failedResult('CONCURRENCY_LIMIT', 'subagent limit reached (active child limit: 8)'),
+    next,
+  )
+  assert.deepEqual(limitHit, { kind: 'accept' })
+
+  const missingPrompt = await hook(
+    { name: 'subagent' },
+    failedResult('INVALID_ARGS', 'invalid arguments: prompt is required'),
+    next,
+  )
+  assert.deepEqual(missingPrompt, { kind: 'accept' })
+
+  const pairMissing = await hook(
+    { name: 'subagent' },
+    failedResult('INVALID_ARGS', 'invalid arguments: child LLM provider and model must be supplied together'),
+    next,
+  )
+  assert.equal(pairMissing.kind, 'accept')
+  assert.match(pairMissing.content.at(-1).text, /Available models:/)
+  assert.match(pairMissing.content.at(-1).text, /Pass both provider and model/i)
+})
+
+test('formatFailureCatalog caps huge model lists per provider with a hint', () => {
+  const many = Array.from({ length: 30 }, (_, index) => `m-${String(index).padStart(2, '0')}`)
+  const text = formatFailureCatalog({
+    registered: ['alpha'],
+    valid: ['alpha'],
+    empty: [],
+    failures: [],
+    routes: many.map((model) => ({ provider: 'alpha', model })),
+    endpoints: [{ provider: 'alpha', configured: [] }],
+  })
+  assert.match(text, /alpha: .*m-00/)
+  assert.match(text, /\(\+10 more; call list_subagent_models\)/)
+  assert.doesNotMatch(text, /m-29/)
+})
+
 test('installFailureCatalog appends the live catalog to failed subagent calls', async () => {
   const { hook } = install(alphaBetaLlm, { settings: { describe: () => [] } })
   const result = failedResult('LLM_PROVIDER_NOT_FOUND')
