@@ -27,6 +27,7 @@
 
 import { defaultCachePath, loadRouteCache, saveRouteCache } from './lib/cache.js'
 import { normalizeConfig } from './lib/config.js'
+import { installFailedChildRelease } from './lib/failed-child.js'
 import { installFailureCatalog } from './lib/failure.js'
 import { installLiveSelection } from './lib/live.js'
 import { installRouteRule } from './lib/rule.js'
@@ -80,6 +81,7 @@ export async function apply(ctx, config = {}) {
   const { enabled, limit } = normalizeConfig(config)
   if (!enabled) return
   installRouteRule(ctx, { logger })
+  installFailedChildRelease(ctx, { logger })
   const llm = ctx.get('llm')
   if (llm === undefined) {
     logger?.warn?.('cross-provider-subagents: no llm service, so subagent route selection is disabled'

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.1
+
+- **Failed children no longer hang their parent.** A child whose turn errored with
+  step input still queued (such as a background-job notice) never settled. That
+  input is now dropped, so the parent's call returns the failure.
+
 ## 1.6.0
 
 - **Failure catalog.** A failed `subagent`, `subagent_fork`, or
