@@ -38,5 +38,5 @@ test('a failed child turn drops queued step input so the parent gets the failure
 
 test('completed child turns and top-level sessions keep their input', async () => {
   assert.equal((await endTurn({ kind: 'completed' })).nextStep.length, 1)
-  assert.equal((await endTurn({ origin: undefined })).nextStep.length, 1)
+  assert.equal((await endTurn({ origin: 'user' })).nextStep.length, 1)
 })
