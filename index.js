@@ -32,6 +32,7 @@ import { installFailureCatalog } from './lib/failure.js'
 import { installLiveSelection } from './lib/live.js'
 import { installRouteRule } from './lib/rule.js'
 import { installSessionPolicySeed } from './lib/seed.js'
+import { installUsageTool } from './lib/usage.js'
 
 export const name = 'cross-provider-subagents'
 
@@ -82,6 +83,7 @@ export async function apply(ctx, config = {}) {
   if (!enabled) return
   installRouteRule(ctx, { logger })
   installFailedChildRelease(ctx, { logger })
+  installUsageTool(ctx, { logger })
   const llm = ctx.get('llm')
   if (llm === undefined) {
     logger?.warn?.('cross-provider-subagents: no llm service, so subagent route selection is disabled'
