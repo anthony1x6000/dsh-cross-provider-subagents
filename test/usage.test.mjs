@@ -23,7 +23,7 @@ test('readProviderUsageText returns undefined when providerUsage is absent', asy
   assert.equal(cachedProviderUsageText(ctx), undefined)
 })
 
-test('installUsageTool registers get_provider_usage and returns live summary', async () => {
+test('installUsageTool registers get_provider_usage with DSH ToolDefinition shape and returns live summary', async () => {
   let registered
   const ctx = {
     get: (name) => {
@@ -37,6 +37,53 @@ test('installUsageTool registers get_provider_usage and returns live summary', a
   }
   installUsageTool(ctx)
   assert.equal(registered.name, USAGE_TOOL_NAME)
-  const result = await registered.execute({ refresh: false })
-  assert.match(result.content[0].text, /opencode-go.*95% remaining/)
+  assert.equal(registered.parameters.type, 'object')
+  assert.equal(registered.parameters.properties.refresh.type, 'boolean')
+  assert.equal(registered.host, 'independent')
+  assert.equal(typeof registered.output?.render, 'function')
+  assert.equal(registered.output?.schema?.type, 'object')
+  const value = await registered.execute({ refresh: false })
+  assert.equal(value.available, true)
+  const rendered = registered.output.render({ refresh: false }, value)
+  assert.match(rendered[0].text, /opencode-go.*95% remaining/)
+})
+
+test('installUsageTool waits for tools via ctx.inject when tools is mounted later', async () => {
+  let registered
+  let injectCb
+  let effectRan = false
+  const ctx = {
+    get: (name) => (name === 'providerUsage' ? {
+      refreshAll: async () => {},
+      formatSummary: () => '- `antigravity-native`: 5h 10% used — 90% remaining',
+    } : undefined),
+    inject: (services, cb) => {
+      assert.deepEqual(services, ['tools'])
+      injectCb = cb
+    },
+  }
+  installUsageTool(ctx)
+  assert.equal(registered, undefined)
+  assert.equal(typeof injectCb, 'function')
+  const toolsCtx = {
+    get: (name) => (name === 'tools' ? { register: (tool) => { registered = tool; return () => {} } } : undefined),
+    effect: (fn) => { effectRan = true; return fn() },
+  }
+  injectCb(toolsCtx)
+  assert.equal(effectRan, true)
+  assert.equal(registered.name, USAGE_TOOL_NAME)
+  const value = await registered.execute({})
+  assert.equal(value.available, true)
+  assert.match(registered.output.render({}, value)[0].text, /antigravity-native.*90% remaining/)
+})
+
+test('installUsageTool reports unavailable cleanly when providerUsage is absent', async () => {
+  let registered
+  const ctx = {
+    get: (name) => (name === 'tools' ? { register: (tool) => { registered = tool; return () => {} } } : undefined),
+  }
+  installUsageTool(ctx)
+  const value = await registered.execute({})
+  assert.equal(value.available, false)
+  assert.match(registered.output.render({}, value)[0].text, /not mounted/i)
 })
