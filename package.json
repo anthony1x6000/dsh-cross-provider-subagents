@@ -30,7 +30,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/config.test.mjs test/routes.test.mjs test/seed.test.mjs test/apply.test.mjs test/live-service.test.mjs test/failure-catalog.test.mjs test/migrate.test.mjs test/manifest.test.mjs test/failed-child.test.mjs"
+    "test": "node --test test/config.test.mjs test/routes.test.mjs test/seed.test.mjs test/apply.test.mjs test/live-service.test.mjs test/failure-catalog.test.mjs test/migrate.test.mjs test/manifest.test.mjs test/failed-child.test.mjs test/usage.test.mjs"
   },
   "dsh": {
     "bundle": {
