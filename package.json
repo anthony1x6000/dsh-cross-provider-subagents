@@ -1,6 +1,6 @@
 {
   "name": "dsh-cross-provider-subagents",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "DeepSeek Harness (DSH) bundle: provides the live subagentModelSelection service from every model provider the LLM runtime serves, so subagents can launch on any model any provider offers \u2014 and every provider can call every other \u2014 at any depth, with no hand-written allowlist. Also contributes an agent rule that only currently offered routes may be used and no model may be added under another provider to satisfy a request, appends the live provider/model/endpoint catalog to failed subagent calls, seeds the legacy per-Session policy event, and ships an offline rewrite command for old Sessions.",
   "keywords": [
     "dsh",
