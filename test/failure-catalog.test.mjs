@@ -281,6 +281,19 @@ test('installFailureCatalog skips the full catalog for non-route subagent failur
   assert.equal(pairMissing.kind, 'accept')
   assert.match(pairMissing.content.at(-1).text, /Available models:/)
   assert.match(pairMissing.content.at(-1).text, /Pass both provider and model/i)
+
+  const typoLlm = {
+    listProviders: () => providers(['commandcode', 'opencode-go']),
+    listModels: async (id) => served(id, [`${id}-model`]),
+  }
+  const { hook: typoHook } = install(typoLlm, { settings: { describe: () => [] } })
+  const badProvider = await typoHook(
+    { name: 'delegate' },
+    failedResult('INVALID_ARGS', 'delegate: no DSH provider "command-code" is registered'),
+    next,
+  )
+  assert.equal(badProvider.kind, 'accept')
+  assert.match(badProvider.content.at(-1).text, /Did you mean provider "commandcode"\?/)
 })
 
 test('formatFailureCatalog caps huge model lists per provider with a hint', () => {
