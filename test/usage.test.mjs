@@ -87,3 +87,14 @@ test('installUsageTool reports unavailable cleanly when providerUsage is absent'
   assert.equal(value.available, false)
   assert.match(registered.output.render({}, value)[0].text, /not mounted/i)
 })
+
+test('readProviderUsageText explains why a provider is pending', async () => {
+  const ctx = {
+    get: (name) => (name === 'providerUsage' ? {
+      refreshAll: async () => {},
+      formatSummary: () => '- `claude-code`: usage unavailable (pending)',
+    } : undefined),
+  }
+  const text = await readProviderUsageText(ctx, { refresh: false })
+  assert.match(text, /pending.*refresh/i)
+})

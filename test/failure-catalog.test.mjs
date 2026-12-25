@@ -296,6 +296,49 @@ test('installFailureCatalog skips the full catalog for non-route subagent failur
   assert.match(badProvider.content.at(-1).text, /Did you mean provider "commandcode"\?/)
 })
 
+test('installFailureCatalog gives an exact one-line fix first for doubled prefix, effort, and missing provider', async () => {
+  const next = async () => ({ kind: 'accept' })
+  const llm = {
+    listProviders: () => providers(['claude-code', 'commandcode', 'opencode-go']),
+    listModels: async (id) => {
+      if (id === 'claude-code') return served(id, ['opus', 'sonnet'])
+      if (id === 'commandcode') return served(id, ['deepseek/deepseek-v4.1-flash'])
+      return served(id, ['deepseek-v4.1-flash'])
+    },
+  }
+  const { hook } = install(llm, { settings: { describe: () => [] } })
+
+  const doubledCc = await hook(
+    { name: 'subagent', arguments: { provider: 'commandcode', model: 'commandcode/deepseek/deepseek-v4.1-flash' } },
+    failedResult('MODEL_ROUTE_NOT_ALLOWED', 'child LLM route "commandcode/commandcode/deepseek/deepseek-v4.1-flash" is not allowed'),
+    next,
+  )
+  const ccLines = doubledCc.content.at(-1).text.split('\n')
+  assert.match(ccLines[0], /^Hint: .*provider="commandcode".*model="deepseek\/deepseek-v4\.1-flash"/)
+
+  const doubledClaude = await hook(
+    { name: 'subagent' },
+    failedResult('MODEL_ROUTE_NOT_ALLOWED', 'child LLM route "claude-code/claude-code/sonnet" is not allowed'),
+    next,
+  )
+  const claudeLines = doubledClaude.content.at(-1).text.split('\n')
+  assert.match(claudeLines[0], /^Hint: .*provider="claude-code".*model="sonnet"/)
+
+  const effortNoPair = await hook(
+    { name: 'subagent', arguments: { reasoning_effort: 'high' } },
+    failedResult('INVALID_ARGS', 'invalid arguments: reasoning_effort requires provider and model'),
+    next,
+  )
+  assert.match(effortNoPair.content.at(-1).text.split('\n')[0], /^Hint: .*provider.*model.*reasoning_effort/i)
+
+  const badEffort = await hook(
+    { name: 'subagent', arguments: { provider: 'opencode-go', model: 'deepseek-v4.1-flash', reasoning_effort: 'medium' } },
+    failedResult('UNSUPPORTED_REASONING_EFFORT', 'unsupported reasoning effort "medium" for opencode-go/deepseek-v4.1-flash'),
+    next,
+  )
+  assert.match(badEffort.content.at(-1).text.split('\n')[0], /^Hint: .*omit reasoning_effort/i)
+})
+
 test('formatFailureCatalog caps huge model lists per provider with a hint', () => {
   const many = Array.from({ length: 30 }, (_, index) => `m-${String(index).padStart(2, '0')}`)
   const text = formatFailureCatalog({
