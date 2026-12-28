@@ -7,13 +7,13 @@ test('readProviderUsageText returns formatted allowance from providerUsage servi
   const ctx = {
     get: (name) => (name === 'providerUsage' ? {
       refreshAll: async (force) => { refreshed = force },
-      formatSummary: () => '- `opencode-go`: 5h 10% used — 90% remaining\n- `claude-code`: 5h 96% used — BLOCKED (>=95%)',
+      formatSummary: () => '- `opencode-go`: 5h 10% used — 90% remaining\n- `claude-code`: 5h 96% used — 4% remaining',
     } : undefined),
   }
   const text = await readProviderUsageText(ctx, { refresh: true })
   assert.equal(refreshed, true)
   assert.match(text, /opencode-go.*90% remaining/)
-  assert.match(text, /claude-code.*BLOCKED/)
+  assert.match(text, /claude-code.*4% remaining/)
   assert.match(cachedProviderUsageText(ctx), /opencode-go/)
 })
 
